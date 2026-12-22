@@ -21,17 +21,18 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Drives the whole harvest from one use press:
@@ -60,7 +61,7 @@ import org.jspecify.annotations.Nullable;
 public final class HarvestController {
 	private static final String RCH_HOE_HINT_KEY = "text.rightclickharvest.use_a_hoe_warning";
 	private static final TagKey<Block> RCH_BLACKLIST = TagKey.create(
-			Registries.BLOCK, Identifier.fromNamespaceAndPath("rightclickharvest", "blacklist"));
+			Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("rightclickharvest", "blacklist"));
 
 	private static final List<PendingHarvest> PENDING = new ArrayList<>();
 	private static final List<Probe> PROBES = new ArrayList<>();
@@ -155,7 +156,7 @@ public final class HarvestController {
 			return false;
 		}
 
-		if (player.isSpectator() || gameMode.isSpectator()) {
+		if (player.isSpectator() || gameMode.getPlayerMode() == GameType.SPECTATOR) {
 			return false;
 		}
 
@@ -172,8 +173,8 @@ public final class HarvestController {
 			return false;
 		}
 
-		if (!player.isWithinBlockInteractionRange(target.cropPos(), 1.0)
-				|| !player.isWithinBlockInteractionRange(target.supportPos(), 1.0)
+		if (!player.canInteractWithBlock(target.cropPos(), 1.0)
+				|| !player.canInteractWithBlock(target.supportPos(), 1.0)
 				|| !minecraft.level.getWorldBorder().isWithinBounds(target.cropPos())) {
 			return false;
 		}
@@ -256,7 +257,7 @@ public final class HarvestController {
 			return false;
 		}
 
-		if (player.isSpectator() || gameMode.isSpectator()) {
+		if (player.isSpectator() || gameMode.getPlayerMode() == GameType.SPECTATOR) {
 			return false;
 		}
 
@@ -264,8 +265,8 @@ public final class HarvestController {
 			return false;
 		}
 
-		if (!player.isWithinBlockInteractionRange(target.cropPos(), 1.0)
-				|| !player.isWithinBlockInteractionRange(target.supportPos(), 1.0)
+		if (!player.canInteractWithBlock(target.cropPos(), 1.0)
+				|| !player.canInteractWithBlock(target.supportPos(), 1.0)
 				|| !level.getWorldBorder().isWithinBounds(target.cropPos())) {
 			return false;
 		}
@@ -278,12 +279,12 @@ public final class HarvestController {
 
 		boolean trackReplant = seed != null || canDropReplant;
 		Inventory inventory = player.getInventory();
-		int previousSlot = inventory.getSelectedSlot();
+		int previousSlot = inventory.selected;
 		int toolSlot = config.preferFortuneTool
 				? FortuneTools.findBetterSlot(level, player, previousSlot)
 				: -1;
 		if (toolSlot >= 0) {
-			inventory.setSelectedSlot(toolSlot);
+			inventory.selected = toolSlot;
 			((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
 		}
 
@@ -339,7 +340,7 @@ public final class HarvestController {
 			int previousSlot
 	) {
 		if (toolSlot >= 0) {
-			inventory.setSelectedSlot(previousSlot);
+			inventory.selected = previousSlot;
 			((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
 		}
 	}
@@ -351,8 +352,8 @@ public final class HarvestController {
 	 */
 	private static void restoreMiningSlot(MultiPlayerGameMode gameMode, Inventory inventory, PendingHarvest pending) {
 		if (pending.toolSlot >= 0) {
-			if (inventory.getSelectedSlot() == pending.toolSlot) {
-				inventory.setSelectedSlot(pending.previousSlot);
+			if (inventory.selected == pending.toolSlot) {
+				inventory.selected = pending.previousSlot;
 				((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
 			}
 
@@ -397,7 +398,7 @@ public final class HarvestController {
 			return;
 		}
 
-		if (minecraft.player.isSpectator() || minecraft.gameMode.isSpectator()) {
+		if (minecraft.player.isSpectator() || minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR) {
 			restoreMiningSlots(minecraft);
 			PENDING.clear();
 			PROBES.clear();
@@ -441,7 +442,7 @@ public final class HarvestController {
 					continue;
 				}
 
-				if (!minecraft.player.isWithinBlockInteractionRange(target.cropPos(), 1.0)) {
+				if (!minecraft.player.canInteractWithBlock(target.cropPos(), 1.0)) {
 					gameMode.stopDestroyBlock();
 					restoreMiningSlot(gameMode, inventory, pending);
 					PENDING.remove(i--);
@@ -494,7 +495,7 @@ public final class HarvestController {
 					continue;
 				}
 
-				if (!minecraft.player.isWithinBlockInteractionRange(target.supportPos(), 1.0)) {
+				if (!minecraft.player.canInteractWithBlock(target.supportPos(), 1.0)) {
 					continue;
 				}
 
@@ -518,7 +519,7 @@ public final class HarvestController {
 				continue;
 			}
 
-			if (!minecraft.player.isWithinBlockInteractionRange(target.supportPos(), 1.0)) {
+			if (!minecraft.player.canInteractWithBlock(target.supportPos(), 1.0)) {
 				continue;
 			}
 
@@ -595,7 +596,7 @@ public final class HarvestController {
 
 		if (fallbacks != null) {
 			for (Probe probe : fallbacks) {
-				if (player.isSpectator() || gameMode.isSpectator()) {
+				if (player.isSpectator() || gameMode.getPlayerMode() == GameType.SPECTATOR) {
 					break;
 				}
 
@@ -616,10 +617,11 @@ public final class HarvestController {
 		}
 
 		boolean detected = level.registryAccess()
-				.lookupOrThrow(Registries.BLOCK)
+				.registryOrThrow(Registries.BLOCK)
 				.getTags()
+				.map(com.mojang.datafixers.util.Pair::getFirst)
 				.anyMatch(tag -> {
-					Identifier id = tag.key().location();
+					ResourceLocation id = tag.location();
 					if (!"rightclickharvest".equals(id.getNamespace())) {
 						return false;
 					}
@@ -870,18 +872,18 @@ public final class HarvestController {
 			return false;
 		}
 
-		if (player.isSpectator() || gameMode.isSpectator()) {
+		if (player.isSpectator() || gameMode.getPlayerMode() == GameType.SPECTATOR) {
 			return false;
 		}
 
 		if (!level.getBlockState(target.cropPos()).isAir()
-				|| !player.isWithinBlockInteractionRange(target.supportPos(), 1.0)) {
+				|| !player.canInteractWithBlock(target.supportPos(), 1.0)) {
 			return false;
 		}
 
 		InteractionHand hand = source.hand();
 		Inventory inventory = player.getInventory();
-		int previousSlot = inventory.getSelectedSlot();
+		int previousSlot = inventory.selected;
 
 		if (hand == InteractionHand.MAIN_HAND) {
 			if (!inventory.getItem(source.hotbarSlot()).is(target.seed())) {
@@ -897,7 +899,7 @@ public final class HarvestController {
 
 		try {
 			if (hand == InteractionHand.MAIN_HAND && source.hotbarSlot() != previousSlot) {
-				inventory.setSelectedSlot(source.hotbarSlot());
+				inventory.selected = source.hotbarSlot();
 				switched = true;
 			}
 
@@ -910,7 +912,7 @@ public final class HarvestController {
 
 			internalUse = true;
 			result = gameMode.useItemOn(player, hand, hitResult);
-			if (result instanceof InteractionResult.Success) {
+			if (result.consumesAction()) {
 				// Swing before restoring the hotbar slot, matching the packet order of
 				// a vanilla right-click followed by a quick slot switch back.
 				player.swing(hand);
@@ -920,7 +922,7 @@ public final class HarvestController {
 			internalUse = false;
 
 			if (switched) {
-				inventory.setSelectedSlot(previousSlot);
+				inventory.selected = previousSlot;
 				((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
 			}
 		}

@@ -4,7 +4,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A seed that can be used without opening an inventory.
@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 public record SeedSource(InteractionHand hand, int hotbarSlot) {
 	public static @Nullable SeedSource find(LocalPlayer player, Item seed) {
 		Inventory inventory = player.getInventory();
-		int selected = inventory.getSelectedSlot();
+		int selected = inventory.selected;
 
 		if (inventory.getItem(selected).is(seed)) {
 			return new SeedSource(InteractionHand.MAIN_HAND, selected);

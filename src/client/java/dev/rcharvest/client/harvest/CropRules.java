@@ -1,5 +1,6 @@
 package dev.rcharvest.client.harvest;
 
+import java.util.Collections;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -26,7 +27,7 @@ import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
-import net.minecraft.world.level.block.VegetationBlock;
+import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -35,7 +36,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Recognises mature, replantable crops and resolves the seed used to put them back.
@@ -68,7 +69,7 @@ public final class CropRules {
 				return null;
 			}
 
-			ItemStack cloneStack = clickedState.getCloneItemStack(level, clickedPos, false);
+			ItemStack cloneStack = block.getCloneItemStack(level, clickedPos, clickedState);
 			Item seed = cloneStack.isEmpty() ? block.asItem() : cloneStack.getItem();
 			if (seed == Items.AIR) {
 				return null;
@@ -186,11 +187,11 @@ public final class CropRules {
 			return null;
 		}
 
-		if (cropState.getValue(ageProperty) < ageProperty.getPossibleValues().getLast()) {
+		if (cropState.getValue(ageProperty) < Collections.max(ageProperty.getPossibleValues())) {
 			return null;
 		}
 
-		ItemStack cloneStack = cropState.getCloneItemStack(level, cropPos, false);
+		ItemStack cloneStack = block.getCloneItemStack(level, cropPos, cropState);
 		Item seed = cloneStack.isEmpty() ? block.asItem() : cloneStack.getItem();
 		if (!(seed instanceof BlockItem blockItem) || blockItem.getBlock() != block) {
 			return null;
@@ -228,7 +229,7 @@ public final class CropRules {
 			return false;
 		}
 
-		return block instanceof VegetationBlock || block instanceof ChorusFlowerBlock;
+		return block instanceof BushBlock || block instanceof ChorusFlowerBlock;
 	}
 
 	/**
@@ -259,8 +260,11 @@ public final class CropRules {
 				target.supportPos(),
 				false
 		);
+		if (player == null) {
+			return false;
+		}
+
 		BlockPlaceContext context = new BlockPlaceContext(
-				level,
 				player,
 				InteractionHand.MAIN_HAND,
 				new ItemStack(seed),
@@ -303,7 +307,7 @@ public final class CropRules {
 
 		for (Property<?> property : state.getProperties()) {
 			if (!(property instanceof IntegerProperty integerProperty)
-					|| integerProperty.getPossibleValues().getLast() <= 0) {
+					|| Collections.max(integerProperty.getPossibleValues()) <= 0) {
 				continue;
 			}
 

@@ -20,15 +20,6 @@ loom {
 	}
 }
 
-fabricApi {
-	configureTests {
-		createSourceSet = true
-		modId = 'rcharvest-gametest'
-		enableGameTests = false
-		enableClientGameTests = true
-	}
-}
-
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
@@ -63,6 +54,18 @@ jar {
 	from("LICENSE") {
 		rename { "${it}_$projectName" }
 	}
+}
+
+tasks.register('distJar', Copy) {
+	group = 'build'
+	description = 'Copies the remapped mod jar into dist/.'
+	dependsOn tasks.named('remapJar')
+	from(tasks.named('remapJar'))
+	into(layout.projectDirectory.dir('dist'))
+}
+
+tasks.named('build') {
+	finalizedBy tasks.named('distJar')
 }
 
 publishing {
