@@ -9,12 +9,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * A seed that can be used without opening an inventory.
  *
- * <p>The order of preference is: the currently selected hotbar slot, the offhand,
- * then the rest of the hotbar. Using the offhand when possible avoids changing the
- * selected slot at all, which is both faster and less visible.</p>
+ * <p>The order of preference is: the currently selected hotbar slot, the offhand (when
+ * enabled), then the rest of the hotbar. Using the offhand when possible avoids changing
+ * the selected slot at all.</p>
  */
 public record SeedSource(InteractionHand hand, int hotbarSlot) {
-	public static @Nullable SeedSource find(LocalPlayer player, Item seed) {
+	public static @Nullable SeedSource find(LocalPlayer player, Item seed, boolean useOffhand) {
 		Inventory inventory = player.getInventory();
 		int selected = inventory.getSelectedSlot();
 
@@ -22,7 +22,7 @@ public record SeedSource(InteractionHand hand, int hotbarSlot) {
 			return new SeedSource(InteractionHand.MAIN_HAND, selected);
 		}
 
-		if (player.getOffhandItem().is(seed)) {
+		if (useOffhand && player.getOffhandItem().is(seed)) {
 			return new SeedSource(InteractionHand.OFF_HAND, -1);
 		}
 

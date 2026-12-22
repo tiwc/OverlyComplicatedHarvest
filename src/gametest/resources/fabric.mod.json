@@ -2,7 +2,7 @@
 	"schemaVersion": 1,
 	"id": "rcharvest-gametest",
 	"version": "1.0.0",
-	"name": "Right Click Harvest Client Gametests",
+	"name": "Overly Complicated Harvest Client Gametests",
 	"environment": "*",
 	"entrypoints": {
 		"main": [

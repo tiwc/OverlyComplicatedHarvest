@@ -21,10 +21,11 @@ public final class RcHarvestClient implements ClientModInitializer {
 		RcHarvestConfig.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("rcharvest", "main"));
+		// Unbound by default: players who want a quick toggle can bind it in Controls.
 		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.rcharvest.toggle",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_G,
+				GLFW.GLFW_KEY_UNKNOWN,
 				category
 		));
 
@@ -42,7 +43,7 @@ public final class RcHarvestClient implements ClientModInitializer {
 	}
 
 	private static void showToggleMessage(Minecraft client, boolean enabled) {
-		if (client.player == null) {
+		if (client.player == null || !RcHarvestConfig.get().showActionBarMessages) {
 			return;
 		}
 

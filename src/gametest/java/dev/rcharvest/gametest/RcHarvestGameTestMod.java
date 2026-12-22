@@ -3,6 +3,7 @@ package dev.rcharvest.gametest;
 import com.mojang.serialization.MapCodec;
 import java.util.function.Function;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -67,6 +69,8 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 	public static volatile boolean serverHarvestEnabled;
 	public static volatile int serverHarvests;
+	public static volatile boolean rejectHarvests;
+	public static volatile boolean rejectSeedUse;
 
 	@Override
 	public void onInitialize() {
@@ -96,6 +100,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 				new Item(new Item.Properties().setId(produceKey)));
 
 		UseBlockCallback.EVENT.register(RcHarvestGameTestMod::handleServerUse);
+		PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> !rejectHarvests);
 	}
 
 	public static void giveEnchantedTool(
@@ -119,12 +124,28 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 		serverHarvests = harvests;
 	}
 
+	public static void configureRejectHarvests(boolean reject) {
+		rejectHarvests = reject;
+	}
+
+	public static void configureRejectSeedUse(boolean reject) {
+		rejectSeedUse = reject;
+	}
+
 	/**
 	 * Mimics the server-side behaviour of Right Click Harvest for wheat: one ordinary
 	 * use-block packet resets a mature crop to age 0.
 	 */
 	private static InteractionResult handleServerUse(Player player, Level level, InteractionHand hand, BlockHitResult hitResult) {
-		if (!serverHarvestEnabled || level.isClientSide() || hand != InteractionHand.MAIN_HAND) {
+		if (level.isClientSide() || hand != InteractionHand.MAIN_HAND) {
+			return InteractionResult.PASS;
+		}
+
+		if (rejectSeedUse && player.getMainHandItem().is(Items.WHEAT_SEEDS)) {
+			return InteractionResult.FAIL;
+		}
+
+		if (!serverHarvestEnabled) {
 			return InteractionResult.PASS;
 		}
 

@@ -6,7 +6,25 @@ plugins {
 version = project.version
 group = project.group
 
+base {
+	archivesName = 'och'
+}
+
 repositories {
+	maven {
+		name = 'CurseMaven'
+		url = 'https://www.cursemaven.com'
+		content {
+			includeGroup 'curse.maven'
+		}
+	}
+	maven {
+		name = 'Modrinth'
+		url = 'https://api.modrinth.com/maven'
+		content {
+			includeGroup 'maven.modrinth'
+		}
+	}
 }
 
 loom {
@@ -34,6 +52,11 @@ dependencies {
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Configured is optional for players. Only the optional provider class touches its API.
+	modCompileOnly "curse.maven:configured-457570:${project.configured_file_id}"
+	modLocalRuntime "curse.maven:configured-457570:${project.configured_file_id}"
+	// Modded-environment integration tests. Runtime only; never shipped or required.
+	modLocalRuntime "maven.modrinth:farmers-delight-refabricated:1.21.11-3.6.16"
 }
 
 processResources {
@@ -57,7 +80,7 @@ java {
 }
 
 jar {
-	def projectName = project.name
+	def projectName = base.archivesName.get()
 	inputs.property "projectName", projectName
 
 	from("LICENSE") {
