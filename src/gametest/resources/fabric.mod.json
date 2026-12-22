@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "rcharvest-gametest",
+	"version": "1.0.0",
+	"name": "Right Click Harvest Client Gametests",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.rcharvest.gametest.RcHarvestGameTestMod"
+		],
+		"fabric-client-gametest": [
+			"dev.rcharvest.gametest.RcHarvestClientGameTest"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*",
+		"rcharvest": "*"
+	}
+}

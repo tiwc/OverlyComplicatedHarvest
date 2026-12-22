@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "rcharvest",
+	"version": "${version}",
+	"name": "Right Click Harvest",
+	"description": "Right-click a mature crop to harvest and replant it in one motion. Purely client-side.",
+	"authors": [
+		"Right Click Harvest contributors"
+	],
+	"license": "MIT",
+	"icon": "assets/rcharvest/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.rcharvest.client.RcHarvestClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "rcharvest.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
