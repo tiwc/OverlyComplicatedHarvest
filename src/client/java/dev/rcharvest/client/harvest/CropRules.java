@@ -1,5 +1,9 @@
 package dev.rcharvest.client.harvest;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.Collections;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -11,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.BambooBlock;
 import net.minecraft.world.level.block.BambooSaplingBlock;
@@ -32,6 +37,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -260,14 +266,68 @@ public final class CropRules {
 		if (placement == null) {
 			// Double-high plants only report a placement while the cell above is free;
 			// the mature upper half is still standing until the crop is broken.
-			return doublePlant && blockItem.getBlock().defaultBlockState().canSurvive(level, target.cropPos());
+			return doublePlant && blockItem.getBlock().defaultBlockState()
+					.canSurvive(withoutMatureCrop(level, target.cropPos()), target.cropPos());
 		}
 
 		if (requireSameBlock && placement.getBlock() != block) {
 			return false;
 		}
 
-		return placement.canSurvive(level, target.cropPos());
+		// The mature crop is still present while we simulate placement. Some plants
+		// (for example rice, whose own fluid state is water) would otherwise pass
+		// canSurvive only because of the block that is about to be broken. Evaluate
+		// survival as if the crop position had already been cleared.
+		return placement.canSurvive(withoutMatureCrop(level, target.cropPos()), target.cropPos());
+	}
+
+	/**
+	 * Returns a read-only view of {@code level} where the mature crop at {@code cropPos}
+	 * has already been removed. Only the block and fluid lookups used by crop survival
+	 * checks are overridden; everything else is delegated to the real level.
+	 */
+	private static LevelReader withoutMatureCrop(final Level level, final BlockPos cropPos) {
+		InvocationHandler handler = new InvocationHandler() {
+			@Override
+			public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+				if (method.getDeclaringClass() == Object.class) {
+					String name = method.getName();
+					if ("toString".equals(name)) {
+						return "CropRulesLevelView[" + cropPos.toShortString() + "]";
+					}
+					if ("hashCode".equals(name)) {
+						return System.identityHashCode(proxy);
+					}
+					if ("equals".equals(name)) {
+						return proxy == args[0];
+					}
+					return null;
+				}
+
+				if (args != null && args.length == 1 && cropPos.equals(args[0])) {
+					if ("getBlockState".equals(method.getName())) {
+						return Blocks.AIR.defaultBlockState();
+					}
+					if ("getFluidState".equals(method.getName())) {
+						return Fluids.EMPTY.defaultFluidState();
+					}
+					if ("getBlockEntity".equals(method.getName())) {
+						return null;
+					}
+				}
+
+				try {
+					return method.invoke(level, args);
+				} catch (InvocationTargetException exception) {
+					throw exception.getCause();
+				}
+			}
+		};
+		return (LevelReader) Proxy.newProxyInstance(
+				LevelReader.class.getClassLoader(),
+				new Class<?>[]{LevelReader.class},
+				handler
+		);
 	}
 
 	@SuppressWarnings("unchecked")
