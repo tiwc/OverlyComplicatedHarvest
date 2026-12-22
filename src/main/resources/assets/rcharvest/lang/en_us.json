@@ -1,5 +1,5 @@
 {
-	"key.category.rcharvest.main": "Right Click Harvest",
+	"key.categories.rcharvest": "Right Click Harvest",
 	"key.rcharvest.toggle": "Toggle Harvesting",
 	"rcharvest.toggle.enabled": "Right Click Harvest: enabled",
 	"rcharvest.toggle.disabled": "Right Click Harvest: disabled"

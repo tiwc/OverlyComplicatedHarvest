@@ -1,5 +1,6 @@
 package dev.rcharvest.client.harvest;
 
+import java.util.Collections;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -8,25 +9,23 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AttachedStemBlock;
+import net.minecraft.world.level.block.BambooBlock;
 import net.minecraft.world.level.block.BambooSaplingBlock;
-import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.ChorusFlowerBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
-import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.GrowingPlantBlock;
 import net.minecraft.world.level.block.NetherWartBlock;
-import net.minecraft.world.level.block.PitcherCropBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
-import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -35,20 +34,19 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Recognises mature, replantable crops and resolves the seed used to put them back.
  *
  * <p>Supported families:</p>
  * <ul>
- *     <li>Vanilla crops, cocoa, nether wart, pitcher crops and torchflowers.</li>
- *     <li>Any modded {@link CropBlock} subclass: the seed comes from the block's clone
- *         item stack, which is the same item vanilla shows in the pick-block menu.</li>
+ *     <li>Vanilla crops, cocoa, nether wart and modded {@link CropBlock} subclasses:
+ *         the seed comes from the block's clone item stack, which is the same item
+ *         vanilla shows in the pick-block menu.</li>
  *     <li>Auto-detected modded (or vanilla) plants that expose a numeric age property,
  *         are mature at its maximum value, and whose own block item replants them
- *         (for example sweet berry bushes, chorus flowers, and many modded bush crops
- *         including double-high ones). These always use a ground support below.</li>
+ *         (for example chorus flowers and many modded bush crops including double-high
+ *         ones). These always use a ground support below.</li>
  * </ul>
  *
  * <p>Before a crop is broken, the candidate seed is simulated as a normal block
@@ -60,15 +58,16 @@ public final class CropRules {
 	private CropRules() {
 	}
 
-	public static @Nullable HarvestTarget findTarget(Level level, @Nullable Player player, BlockPos clickedPos, BlockState clickedState) {
+	public static HarvestTarget findTarget(Level level, Player player, BlockPos clickedPos, BlockState clickedState) {
 		Block block = clickedState.getBlock();
 
-		if (block instanceof CropBlock crop) {
+		if (block instanceof CropBlock) {
+			CropBlock crop = (CropBlock) block;
 			if (RightClickInteraction.hasCustomUse(block, CropBlock.class) || !crop.isMaxAge(clickedState)) {
 				return null;
 			}
 
-			ItemStack cloneStack = clickedState.getCloneItemStack(level, clickedPos, false);
+			ItemStack cloneStack = block.getCloneItemStack(level, clickedPos, clickedState);
 			Item seed = cloneStack.isEmpty() ? block.asItem() : cloneStack.getItem();
 			if (seed == Items.AIR) {
 				return null;
@@ -83,7 +82,8 @@ public final class CropRules {
 
 		if (block instanceof CocoaBlock) {
 			if (RightClickInteraction.hasCustomUse(block, CocoaBlock.class)
-					|| clickedState.getValue(CocoaBlock.AGE) < CocoaBlock.MAX_AGE) {
+					|| clickedState.getValue(CocoaBlock.AGE)
+							.intValue() < Collections.max(CocoaBlock.AGE.getPossibleValues()).intValue()) {
 				return null;
 			}
 
@@ -103,42 +103,12 @@ public final class CropRules {
 
 		if (block instanceof NetherWartBlock) {
 			if (RightClickInteraction.hasCustomUse(block, NetherWartBlock.class)
-					|| clickedState.getValue(NetherWartBlock.AGE) < NetherWartBlock.MAX_AGE) {
+					|| clickedState.getValue(NetherWartBlock.AGE)
+							.intValue() < Collections.max(NetherWartBlock.AGE.getPossibleValues()).intValue()) {
 				return null;
 			}
 
 			return groundTarget(clickedPos, Items.NETHER_WART, Blocks.NETHER_WART, true, false, true);
-		}
-
-		if (block instanceof PitcherCropBlock) {
-			if (RightClickInteraction.hasCustomUse(block, PitcherCropBlock.class)) {
-				return null;
-			}
-
-			BlockPos cropPos = clickedPos;
-			BlockState cropState = clickedState;
-
-			if (clickedState.getValue(PitcherCropBlock.HALF) == DoubleBlockHalf.UPPER) {
-				cropPos = clickedPos.below();
-				cropState = level.getBlockState(cropPos);
-			}
-
-			if (!(cropState.getBlock() instanceof PitcherCropBlock)
-					|| cropState.getValue(PitcherCropBlock.HALF) != DoubleBlockHalf.LOWER
-					|| cropState.getValue(PitcherCropBlock.AGE) < PitcherCropBlock.MAX_AGE) {
-				return null;
-			}
-
-			// A mature pitcher crop drops a pitcher plant, not a pod, so waiting for
-			// its own drops can never supply the replant. Only replant from the inventory.
-			return groundTarget(cropPos, Items.PITCHER_POD, Blocks.PITCHER_CROP, false, false, false);
-		}
-
-		// A fully grown torchflower crop turns into the flower block itself. It is only
-		// considered a crop when it is standing on farmland, and it is never broken
-		// unless the player actually has torchflower seeds to put back.
-		if (block == Blocks.TORCHFLOWER && level.getBlockState(clickedPos.below()).is(Blocks.FARMLAND)) {
-			return groundTarget(clickedPos, Items.TORCHFLOWER_SEEDS, Blocks.TORCHFLOWER_CROP, false, true, false);
 		}
 
 		return findGenericTarget(level, player, clickedPos, clickedState);
@@ -148,7 +118,12 @@ public final class CropRules {
 	 * Handles plants outside the CropBlock hierarchy that follow the very common
 	 * "age property plus self-placing block item" crop pattern.
 	 */
-	private static @Nullable HarvestTarget findGenericTarget(Level level, @Nullable Player player, BlockPos clickedPos, BlockState clickedState) {
+	private static HarvestTarget findGenericTarget(
+			Level level,
+			Player player,
+			BlockPos clickedPos,
+			BlockState clickedState
+	) {
 		Block block = clickedState.getBlock();
 		if (!isAutoDetectablePlant(block)) {
 			return null;
@@ -186,13 +161,19 @@ public final class CropRules {
 			return null;
 		}
 
-		if (cropState.getValue(ageProperty) < ageProperty.getPossibleValues().getLast()) {
+		if (cropState.getValue(ageProperty).intValue()
+				< Collections.max(ageProperty.getPossibleValues()).intValue()) {
 			return null;
 		}
 
-		ItemStack cloneStack = cropState.getCloneItemStack(level, cropPos, false);
+		ItemStack cloneStack = block.getCloneItemStack(level, cropPos, cropState);
 		Item seed = cloneStack.isEmpty() ? block.asItem() : cloneStack.getItem();
-		if (!(seed instanceof BlockItem blockItem) || blockItem.getBlock() != block) {
+		if (!(seed instanceof BlockItem)) {
+			return null;
+		}
+
+		BlockItem blockItem = (BlockItem) seed;
+		if (blockItem.getBlock() != block) {
 			return null;
 		}
 
@@ -205,8 +186,7 @@ public final class CropRules {
 	private static boolean isAutoDetectablePlant(Block block) {
 		if (block instanceof CropBlock
 				|| block instanceof CocoaBlock
-				|| block instanceof NetherWartBlock
-				|| block instanceof PitcherCropBlock) {
+				|| block instanceof NetherWartBlock) {
 			return false;
 		}
 
@@ -221,14 +201,14 @@ public final class CropRules {
 				|| block instanceof AttachedStemBlock
 				|| block instanceof GrowingPlantBlock
 				|| block instanceof SaplingBlock
-				|| block instanceof BambooStalkBlock
+				|| block instanceof BambooBlock
 				|| block instanceof BambooSaplingBlock
 				|| block instanceof CactusBlock
 				|| block instanceof SugarCaneBlock) {
 			return false;
 		}
 
-		return block instanceof VegetationBlock || block instanceof ChorusFlowerBlock;
+		return block instanceof BushBlock || block instanceof ChorusFlowerBlock;
 	}
 
 	/**
@@ -238,17 +218,18 @@ public final class CropRules {
 	 */
 	private static boolean canReplant(
 			Level level,
-			@Nullable Player player,
+			Player player,
 			Block block,
 			Item seed,
 			HarvestTarget target,
 			boolean requireSameBlock,
 			boolean doublePlant
 	) {
-		if (!(seed instanceof BlockItem blockItem)) {
+		if (!(seed instanceof BlockItem)) {
 			return !requireSameBlock;
 		}
 
+		BlockItem blockItem = (BlockItem) seed;
 		if (requireSameBlock && blockItem.getBlock() != block) {
 			return false;
 		}
@@ -259,8 +240,11 @@ public final class CropRules {
 				target.supportPos(),
 				false
 		);
+		if (player == null) {
+			return false;
+		}
+
 		BlockPlaceContext context = new BlockPlaceContext(
-				level,
 				player,
 				InteractionHand.MAIN_HAND,
 				new ItemStack(seed),
@@ -287,23 +271,28 @@ public final class CropRules {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static @Nullable EnumProperty<DoubleBlockHalf> findHalfProperty(BlockState state) {
+	private static EnumProperty<DoubleBlockHalf> findHalfProperty(BlockState state) {
 		for (Property<?> property : state.getProperties()) {
-			if (property instanceof EnumProperty<?> enumProperty && enumProperty.getValueClass() == DoubleBlockHalf.class) {
-				return (EnumProperty<DoubleBlockHalf>) enumProperty;
+			if (property instanceof EnumProperty
+					&& ((EnumProperty<?>) property).getValueClass() == DoubleBlockHalf.class) {
+				return (EnumProperty<DoubleBlockHalf>) property;
 			}
 		}
 
 		return null;
 	}
 
-	private static @Nullable IntegerProperty findAgeProperty(BlockState state) {
+	private static IntegerProperty findAgeProperty(BlockState state) {
 		IntegerProperty single = null;
 		int candidates = 0;
 
 		for (Property<?> property : state.getProperties()) {
-			if (!(property instanceof IntegerProperty integerProperty)
-					|| integerProperty.getPossibleValues().getLast() <= 0) {
+			if (!(property instanceof IntegerProperty)) {
+				continue;
+			}
+
+			IntegerProperty integerProperty = (IntegerProperty) property;
+			if (Collections.max(integerProperty.getPossibleValues()).intValue() <= 0) {
 				continue;
 			}
 
