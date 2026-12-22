@@ -2,10 +2,10 @@
 	"schemaVersion": 1,
 	"id": "rcharvest",
 	"version": "${version}",
-	"name": "Right Click Harvest",
-	"description": "Beta. Right-click a mature crop to harvest and replant it in one motion. Purely client-side; check server rules before use.",
+	"name": "Overly Complicated Harvest",
+	"description": "Beta. Right-click a mature crop to harvest and replant it with one click. Client-side, vanilla packets only, works on servers without installing anything server-side.",
 	"authors": [
-		"Right Click Harvest contributors"
+		"OCH contributors"
 	],
 	"license": "MIT",
 	"icon": "assets/rcharvest/icon.png",
@@ -21,10 +21,20 @@
 			"environment": "client"
 		}
 	],
+	"custom": {
+		"configured": {
+			"providers": [
+				"dev.rcharvest.client.integration.configured.RcHarvestConfiguredProvider"
+			]
+		}
+	},
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~1.21.1",
 		"java": ">=21",
 		"fabric-api": "*"
+	},
+	"recommends": {
+		"configured": "*"
 	}
 }

@@ -10,6 +10,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 public final class RcHarvestClient implements ClientModInitializer {
 	private static final String KEY_CATEGORY = "key.categories.rcharvest";
@@ -19,10 +20,11 @@ public final class RcHarvestClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		RcHarvestConfig.load();
 
+		// Unbound by default: players who want a quick toggle can bind it in Controls.
 		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.rcharvest.toggle",
 				InputConstants.Type.KEYSYM,
-				InputConstants.KEY_G,
+				GLFW.GLFW_KEY_UNKNOWN,
 				KEY_CATEGORY
 		));
 
@@ -40,7 +42,7 @@ public final class RcHarvestClient implements ClientModInitializer {
 	}
 
 	private static void showToggleMessage(Minecraft client, boolean enabled) {
-		if (client.player == null) {
+		if (client.player == null || !RcHarvestConfig.get().showActionBarMessages) {
 			return;
 		}
 

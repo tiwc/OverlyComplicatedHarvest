@@ -6,7 +6,25 @@ plugins {
 version = project.version
 group = project.group
 
+base {
+	archivesName = 'och'
+}
+
 repositories {
+	maven {
+		name = 'CurseMaven'
+		url = 'https://www.cursemaven.com'
+		content {
+			includeGroup 'curse.maven'
+		}
+	}
+	maven {
+		name = 'Modrinth'
+		url = 'https://api.modrinth.com/maven'
+		content {
+			includeGroup 'maven.modrinth'
+		}
+	}
 }
 
 loom {
@@ -20,11 +38,69 @@ loom {
 	}
 }
 
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'rcharvest-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+	}
+}
+
+// Fabric API's client gametest module was added after 1.21.1. The oldest standalone
+// build with the world-builder API (2.0.0) runs on 1.21.1 once its optional
+// CreateWorldScreenMixin (dedicated-server level export, which references newer
+// locals) is removed. Loom needs the jar during configuration, so it is prepared here.
+def patchedGametestApi = layout.buildDirectory.file(
+		'client-gametest-api/fabric-client-gametest-api-v1-2.0.0-1.21.1-patched.jar').get().asFile
+if (!patchedGametestApi.exists()) {
+	def source = new URL('https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-client-gametest-api-v1/2.0.0+99ff640a04/fabric-client-gametest-api-v1-2.0.0+99ff640a04.jar')
+	def temp = File.createTempFile('client-gametest-api-v1', '.jar')
+	try {
+		source.openStream().withCloseable { input ->
+			temp.withOutputStream { output -> input.transferTo(output) }
+		}
+		patchedGametestApi.parentFile.mkdirs()
+		def zip = new java.util.zip.ZipFile(temp)
+		def out = new java.util.zip.ZipOutputStream(new FileOutputStream(patchedGametestApi))
+		try {
+			zip.entries().each { entry ->
+				if (entry.name == 'net/fabricmc/fabric/mixin/client/gametest/CreateWorldScreenMixin.class') {
+					return
+				}
+				out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+				if (!entry.directory) {
+					byte[] bytes = zip.getInputStream(entry).bytes
+					if (entry.name == 'fabric-client-gametest-api-v1.mixins.json') {
+						bytes = new String(bytes, 'UTF-8')
+								.replace(',\n    "CreateWorldScreenMixin"', '')
+								.getBytes('UTF-8')
+					}
+					out.write(bytes)
+				}
+				out.closeEntry()
+			}
+		} finally {
+			out.close()
+			zip.close()
+		}
+	} finally {
+		temp.delete()
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Configured is optional for players. Only the optional provider class touches its API.
+	modCompileOnly "curse.maven:configured-457570:${project.configured_file_id}"
+	modLocalRuntime "curse.maven:configured-457570:${project.configured_file_id}"
+	modImplementation files(patchedGametestApi)
+	// Modded-environment integration tests. Runtime only; never shipped or required.
+	modLocalRuntime "maven.modrinth:farmers-delight-refabricated:1.21.1-3.3.6"
+	modLocalRuntime "maven.modrinth:croptopia-refabricated:0.1.0+1.21.1"
 }
 
 processResources {
@@ -48,7 +124,7 @@ java {
 }
 
 jar {
-	def projectName = project.name
+	def projectName = base.archivesName.get()
 	inputs.property "projectName", projectName
 
 	from("LICENSE") {

@@ -1,14 +1,20 @@
 package dev.rcharvest.client.harvest;
 
 import dev.rcharvest.client.RcHarvestConfig;
+import dev.rcharvest.client.RcHarvestConfig.Mode;
 import dev.rcharvest.client.mixin.ClientLevelAccessor;
 import dev.rcharvest.client.mixin.MinecraftAccessor;
 import dev.rcharvest.client.mixin.MultiPlayerGameModeAccessor;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
@@ -20,87 +26,142 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Drives the whole harvest from one use press:
+ * Drives crop harvesting from ordinary right-click presses.
  *
- * <ol>
- *     <li>Break the mature crop using the normal destroy-block path (instant for most crops,
- *         a short vanilla mining sequence for blocks such as cocoa).</li>
- *     <li>Wait until the server acknowledges the prediction sequence that removed the crop.
- *         If the server rejected the break, the crop is still there and nothing is replanted.
- *         A slow server may finish a delayed destroy shortly after the acknowledgement, so
- *         the controller briefly waits for that block update before giving up.</li>
- *     <li>Use the seed on the crop's support block with a normal use-item-on packet while
- *         temporarily selecting the seed's hotbar slot, then restore the player's slot.</li>
- * </ol>
+ * <p>Harvests are queued and driven by a tick-paced state machine. Each packet-producing
+ * step (selecting a tool, breaking, selecting a seed, using the seed, restoring the hotbar)
+ * is separated by at least one tick plus optional jitter, and a slot change always happens
+ * on its own tick before the action that needs it. This keeps rapid clicks orderly and
+ * makes the packet sequence look like ordinary player input.</p>
  *
- * <p>Server-side right-click-harvest compatibility: while it is unknown whether the server
- * already runs a mod that harvests crops from a normal use packet (such as Right Click
- * Harvest), the first click on a crop those mods handle turns into a safe probe use packet
- * aimed at the crop. If the server turns the crop into its replanted state, the server mod
- * is marked present and every compatible crop is left to it from then on. If nothing
- * happens, the block is remembered as not handled by the server and the client harvest is
- * carried out instead.</p>
+ * <p>Two modes are available:</p>
+ * <ul>
+ *     <li>{@code synced}: normal vanilla break prediction and server acknowledgement,
+ *         followed by a predicted seed placement. The client only changes a block when the
+ *         server accepts it.</li>
+ *     <li>{@code desync}: the client immediately shows the crop as replanted, masks the
+ *         intermediate server block updates while the paced vanilla packets are sent, and
+ *         reconciles with the server state (or rolls back and tells the player) if the
+ *         server rejects the action.</li>
+ * </ul>
  *
- * <p>All actions run on the client thread and only produce vanilla packets.</p>
+ * <p>Server-side right-click-harvest compatibility is preserved: while it is unknown
+ * whether the server already harvests crops on a normal use packet, the first click on a
+ * crop those mods handle becomes a safe probe. Tag detection, probe timeout fallback and
+ * chat-warning detection work exactly as before.</p>
  */
 public final class HarvestController {
 	private static final String RCH_HOE_HINT_KEY = "text.rightclickharvest.use_a_hoe_warning";
 	private static final TagKey<Block> RCH_BLACKLIST = TagKey.create(
 			Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("rightclickharvest", "blacklist"));
+	private static final int MAX_QUEUED = 32;
+	private static final int MAX_ACTION_HISTORY = 512;
+	private static final Random RANDOM = new Random();
 
-	private static final List<PendingHarvest> PENDING = new ArrayList<>();
+	private static final List<HarvestJob> QUEUE = new ArrayList<>();
 	private static final List<Probe> PROBES = new ArrayList<>();
 	private static final Set<Block> SERVER_HARVEST_ABSENT = Collections.newSetFromMap(new IdentityHashMap<>());
+	private static final List<ActionRecord> ACTION_HISTORY = new ArrayList<>();
 
+	private static @Nullable HarvestJob active;
 	private static boolean internalUse;
-	private static boolean capturingBreakSequence;
+	private static boolean capturingPredictionSequence;
 	private static int capturedSequence = -1;
 	private static @Nullable ClientLevel trackedLevel;
 	private static boolean serverHarvestPresent;
 	private static long tickCounter;
+	private static long nextJobStartTick;
+	private static int lastAckSequence = -1;
+	private static int rollbackCount;
+	private static @Nullable BlockHitResult lastProbeHit;
 
 	private HarvestController() {
 	}
 
-	private enum State {
-		MINING,
-		AWAITING_ACK,
-		AWAITING_SERVER_BREAK,
-		READY,
-		WAITING_DROPS
+	public record ActionRecord(long tick, String action, BlockPos pos, int slot) {
 	}
 
-	private static final class PendingHarvest {
-		final HarvestTarget target;
-		final BlockState brokenState;
-		State state;
-		Direction breakFace = Direction.UP;
-		int breakSequence = -1;
-		boolean trackReplant;
-		int toolSlot = -1;
-		int previousSlot = -1;
-		long startTick;
-		long deadlineTick;
+	private enum Step {
+		START,
+		BREAK,
+		MINING,
+		WAIT_BREAK,
+		CHOOSE_SEED,
+		WAIT_DROPS,
+		WAIT_REPLANT,
+		RESTORE_SLOT
+	}
 
-		PendingHarvest(HarvestTarget target, BlockState brokenState, State state) {
+	private static final class HarvestJob {
+		final HarvestTarget target;
+		final BlockState matureState;
+		final Direction breakFace;
+		int originalSlot;
+		int modSelectedSlot;
+		final boolean desync;
+		final LinkedHashMap<BlockPos, BlockState> originalStates = new LinkedHashMap<>();
+		final LinkedHashMap<BlockPos, BlockState> expectedStates = new LinkedHashMap<>();
+		final Map<BlockPos, BlockState> serverStates = new HashMap<>();
+		final Map<BlockPos, Integer> serverUpdateCounts = new HashMap<>();
+
+		Step step = Step.START;
+		long nextActionTick;
+		long deadlineTick;
+		int toolSlot = -1;
+		boolean toolSwitched;
+		int breakStartSequence = -1;
+		int breakSequence = -1;
+		boolean slowBreak;
+		boolean breakAccepted;
+		boolean delayedBreakWait;
+		int breakStartCropUpdates;
+		float miningProgress;
+		int miningTicks;
+		int useSequence = -1;
+		int serverUpdates;
+		boolean masking;
+		boolean failed;
+		boolean finished;
+
+		HarvestJob(
+				HarvestTarget target,
+				BlockState matureState,
+				Direction breakFace,
+				int originalSlot,
+				boolean desync
+		) {
 			this.target = target;
-			this.brokenState = brokenState;
-			this.state = state;
+			this.matureState = matureState;
+			this.breakFace = breakFace;
+			this.originalSlot = originalSlot;
+			this.modSelectedSlot = originalSlot;
+			this.desync = desync;
+		}
+
+		boolean tracks(BlockPos pos) {
+			return expectedStates.containsKey(pos);
 		}
 	}
 
@@ -122,6 +183,22 @@ public final class HarvestController {
 			this.hitFace = hitFace;
 			this.deadlineTick = deadlineTick;
 		}
+	}
+
+	/**
+	 * Called from {@code Minecraft.startUseItem} before vanilla decides whether it is
+	 * allowed to run (for example while a slow break is in progress).
+	 */
+	public static boolean tryHarvestFromClick(Minecraft minecraft, BlockHitResult hitResult) {
+		if (minecraft.player == null || minecraft.gameMode == null || minecraft.level == null) {
+			return false;
+		}
+
+		if (minecraft.player.isHandsBusy()) {
+			return false;
+		}
+
+		return tryHarvest(minecraft.gameMode, minecraft.player, InteractionHand.MAIN_HAND, hitResult);
 	}
 
 	/**
@@ -148,11 +225,11 @@ public final class HarvestController {
 		refreshServerHarvestDetection(minecraft.level);
 
 		RcHarvestConfig config = RcHarvestConfig.get();
-		if (!config.enabled || gameMode.isDestroying()) {
+		if (player.isHandsBusy()) {
 			return false;
 		}
 
-		if (config.sneakToBypass && player.isSecondaryUseActive()) {
+		if (gameMode.isDestroying() && !isMining()) {
 			return false;
 		}
 
@@ -168,8 +245,26 @@ public final class HarvestController {
 			return false;
 		}
 
+		if (isPendingInteractionPos(clickedPos)) {
+			// Never let a click while a harvest is pending place a block on the crop or its
+			// support, or trigger a second use on the same crop.
+			return true;
+		}
+
+		if (!config.enabled) {
+			return false;
+		}
+
+		if (config.sneakToBypass && player.isSecondaryUseActive()) {
+			return false;
+		}
+
 		HarvestTarget target = CropRules.findTarget(minecraft.level, player, clickedPos, clickedState);
 		if (target == null) {
+			if (shouldSwallowPlacementIntoPending(minecraft.level, clickedPos, hitResult.getDirection(), player)) {
+				return true;
+			}
+
 			return false;
 		}
 
@@ -189,11 +284,10 @@ public final class HarvestController {
 			if (!SERVER_HARVEST_ABSENT.contains(target.plantedBlock())) {
 				if (hand != InteractionHand.MAIN_HAND) {
 					// Right Click Harvest only acts on main-hand use.
-					return beginHarvest(
+					return enqueueHarvest(
 							minecraft,
 							gameMode,
 							player,
-							hand,
 							target,
 							minecraft.level.getBlockState(target.cropPos()),
 							hitResult.getDirection()
@@ -219,28 +313,22 @@ public final class HarvestController {
 			}
 		}
 
-		return beginHarvest(
+		return enqueueHarvest(
 				minecraft,
 				gameMode,
 				player,
-				hand,
 				target,
 				minecraft.level.getBlockState(target.cropPos()),
 				hitResult.getDirection()
 		);
 	}
 
-	/**
-	 * Starts the client-side harvest (break, prediction tracking and later replant) for a
-	 * validated crop and click.
-	 */
-	private static boolean beginHarvest(
+	private static boolean enqueueHarvest(
 			Minecraft minecraft,
 			MultiPlayerGameMode gameMode,
 			LocalPlayer player,
-			InteractionHand hand,
 			HarvestTarget target,
-			BlockState brokenState,
+			BlockState matureState,
 			Direction breakFace
 	) {
 		ClientLevel level = minecraft.level;
@@ -249,7 +337,11 @@ public final class HarvestController {
 		}
 
 		RcHarvestConfig config = RcHarvestConfig.get();
-		if (!config.enabled || gameMode.isDestroying()) {
+		if (!config.enabled) {
+			return false;
+		}
+
+		if (gameMode.isDestroying() && !isMining()) {
 			return false;
 		}
 
@@ -261,7 +353,7 @@ public final class HarvestController {
 			return false;
 		}
 
-		if (!level.getBlockState(target.cropPos()).equals(brokenState)) {
+		if (!level.getBlockState(target.cropPos()).equals(matureState)) {
 			return false;
 		}
 
@@ -271,111 +363,260 @@ public final class HarvestController {
 			return false;
 		}
 
-		SeedSource seed = SeedSource.find(player, target.seed());
-		boolean canDropReplant = config.replantFromDrops && target.allowDropReplant();
-		if (seed == null && target.seedRequired()) {
+		if (player.blockActionRestricted(level, target.cropPos(), gameMode.getPlayerMode())) {
 			return false;
 		}
 
-		boolean trackReplant = seed != null || canDropReplant;
-		Inventory inventory = player.getInventory();
-		int previousSlot = inventory.selected;
-		int toolSlot = config.preferFortuneTool
-				? FortuneTools.findBetterSlot(level, player, previousSlot)
-				: -1;
-		if (toolSlot >= 0) {
-			inventory.selected = toolSlot;
-			((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
-		}
-
-		int sequence = Integer.MIN_VALUE;
-		boolean instant = false;
-		try {
-			sequence = destroy(gameMode, target.cropPos(), breakFace);
-			instant = sequence != Integer.MIN_VALUE && level.getBlockState(target.cropPos()).isAir();
-		} finally {
-			if (sequence == Integer.MIN_VALUE || level.getBlockState(target.cropPos()).isAir()) {
-				// Instant breaks (and refused attempts) restore the slot right away. Slow
-				// breaks keep the tool selected until the mining loop finishes so vanilla's
-				// same-target check keeps matching the item that started the break.
-				restoreSwitchedSlot(gameMode, inventory, toolSlot, previousSlot);
-			}
-		}
-
-		if (sequence == Integer.MIN_VALUE) {
-			// The destroy attempt was refused (for example by adventure-mode rules),
-			// so leave the click to vanilla.
+		SeedSource seed = SeedSource.find(player, target.seed(), config.useOffhandSeeds);
+		if (seed == null && (target.seedRequired()
+				|| !config.replantFromDrops
+				|| !target.allowDropReplant())) {
+			// Never break a crop we already know we cannot put back.
 			return false;
 		}
 
-		player.swing(hand);
+		if (isPendingCropPos(target.cropPos())) {
+			return true;
+		}
 
-		if (instant) {
-			if (trackReplant && sequence >= 0) {
-				PendingHarvest pending = new PendingHarvest(target, brokenState, State.AWAITING_ACK);
-				pending.breakSequence = sequence;
-				pending.startTick = tickCounter;
-				pending.deadlineTick = tickCounter + Math.max(100L, config.dropWaitTicks * 2L);
-				PENDING.add(pending);
+		if (QUEUE.size() + (active == null ? 0 : 1) >= MAX_QUEUED) {
+			return true;
+		}
+
+		int baseOriginalSlot = player.getInventory().selected;
+		if (active != null) {
+			baseOriginalSlot = active.originalSlot;
+		} else if (!QUEUE.isEmpty()) {
+			baseOriginalSlot = QUEUE.get(0).originalSlot;
+		}
+
+		HarvestJob job = new HarvestJob(
+				target,
+				matureState,
+				breakFace,
+				baseOriginalSlot,
+				config.mode == Mode.DESYNC
+		);
+		computeStates(level, job);
+
+		if (job.desync) {
+			applyOptimisticState(level, job);
+			job.masking = true;
+			recordAction("optimistic", target.cropPos(), job.originalSlot);
+		}
+
+		boolean wasIdle = active == null && QUEUE.isEmpty();
+		QUEUE.add(job);
+		if (wasIdle) {
+			nextJobStartTick = tickCounter;
+		}
+
+		// Keep the carried item in sync if the player clicked with a newly selected slot.
+		// MultiPlayerGameMode.tick normally sends this; the action itself is paced later.
+		// (No slot change is made here.)
+		return true;
+	}
+
+	private static void computeStates(ClientLevel level, HarvestJob job) {
+		HarvestTarget target = job.target;
+		BlockState mature = job.matureState;
+		BlockPos cropPos = target.cropPos();
+		Block planted = target.plantedBlock();
+		IntegerProperty matureAge = findAgeProperty(mature);
+		boolean sameBlock = mature.getBlock() == planted;
+		BlockState plantedBase = planted.defaultBlockState();
+
+		job.originalStates.put(cropPos, mature);
+		BlockState lower;
+		if (sameBlock) {
+			lower = mature;
+			if (matureAge != null) {
+				lower = lower.setValue(matureAge, Collections.min(matureAge.getPossibleValues()));
 			}
 		} else {
-			// Non-instant block such as cocoa: keep using the vanilla mining loop.
-			PendingHarvest pending = new PendingHarvest(target, brokenState, State.MINING);
-			pending.breakFace = breakFace;
-			pending.trackReplant = trackReplant;
-			pending.toolSlot = toolSlot;
-			pending.previousSlot = previousSlot;
-			pending.startTick = tickCounter;
-			pending.deadlineTick = tickCounter + 1200L;
-			PENDING.add(pending);
+			lower = plantedBase;
+			IntegerProperty plantedAge = findAgeProperty(plantedBase);
+			if (plantedAge != null) {
+				lower = lower.setValue(plantedAge, Collections.min(plantedAge.getPossibleValues()));
+			}
+		}
+
+		job.expectedStates.put(cropPos, lower);
+
+		EnumProperty<DoubleBlockHalf> halfProperty = findHalfProperty(lower);
+		if (halfProperty != null && lower.getValue(halfProperty) == DoubleBlockHalf.LOWER) {
+			BlockPos upperPos = cropPos.above();
+			BlockState upperMature = level.getBlockState(upperPos);
+			if (target.plantedBlock() == Blocks.PITCHER_CROP) {
+				// A fresh pitcher pod is a single lower block; the mature upper half goes away.
+				job.originalStates.put(upperPos, upperMature);
+				job.expectedStates.put(upperPos, Blocks.AIR.defaultBlockState());
+			} else if (sameBlock) {
+				EnumProperty<DoubleBlockHalf> upperHalf = findHalfProperty(upperMature);
+				if (upperMature.getBlock() == planted
+						&& upperHalf != null
+						&& upperMature.getValue(upperHalf) == DoubleBlockHalf.UPPER) {
+					BlockState upper = upperMature;
+					IntegerProperty upperAge = findAgeProperty(upper);
+					if (upperAge != null) {
+						upper = upper.setValue(upperAge, Collections.min(upperAge.getPossibleValues()));
+					}
+					job.originalStates.put(upperPos, upperMature);
+					job.expectedStates.put(upperPos, upper);
+				}
+			} else {
+				// A different block item that places a double plant (uncommon, but handled).
+				BlockState upper = plantedBase;
+				if (upper.hasProperty(halfProperty)) {
+					upper = upper.setValue(halfProperty, DoubleBlockHalf.UPPER);
+				}
+				IntegerProperty upperAge = findAgeProperty(upper);
+				if (upperAge != null) {
+					upper = upper.setValue(upperAge, Collections.min(upperAge.getPossibleValues()));
+				}
+				job.originalStates.put(upperPos, upperMature);
+				job.expectedStates.put(upperPos, upper);
+			}
+		}
+	}
+
+	private static void applyOptimisticState(ClientLevel level, HarvestJob job) {
+		for (Map.Entry<BlockPos, BlockState> entry : job.originalStates.entrySet()) {
+			BlockState expected = job.expectedStates.get(entry.getKey());
+			if (expected != null && !entry.getValue().isAir() && !entry.getValue().equals(expected)) {
+				level.addDestroyBlockEffect(entry.getKey(), entry.getValue());
+			}
+		}
+
+		for (Map.Entry<BlockPos, BlockState> entry : job.expectedStates.entrySet()) {
+			level.setBlock(entry.getKey(), entry.getValue(), 19);
+		}
+	}
+
+	private static @Nullable IntegerProperty findAgeProperty(BlockState state) {
+		IntegerProperty single = null;
+		int candidates = 0;
+		for (Property<?> property : state.getProperties()) {
+			if (!(property instanceof IntegerProperty integerProperty)
+					|| integerProperty.getPossibleValues().isEmpty()
+					|| Collections.max(integerProperty.getPossibleValues()) <= 0) {
+				continue;
+			}
+
+			if ("age".equalsIgnoreCase(integerProperty.getName())) {
+				return integerProperty;
+			}
+
+			single = integerProperty;
+			candidates++;
+		}
+
+		return candidates == 1 ? single : null;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static @Nullable EnumProperty<DoubleBlockHalf> findHalfProperty(BlockState state) {
+		for (Property<?> property : state.getProperties()) {
+			if (property instanceof EnumProperty<?> enumProperty && enumProperty.getValueClass() == DoubleBlockHalf.class) {
+				return (EnumProperty<DoubleBlockHalf>) enumProperty;
+			}
+		}
+
+		return null;
+	}
+
+	private static boolean isPendingCropPos(BlockPos pos) {
+		if (active != null && active.tracks(pos)) {
+			return true;
+		}
+
+		for (HarvestJob job : QUEUE) {
+			if (job.tracks(pos)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static boolean isPendingInteractionPos(BlockPos pos) {
+		if (active != null
+				&& (active.tracks(pos) || active.target.supportPos().equals(pos))) {
+			return true;
+		}
+
+		for (HarvestJob job : QUEUE) {
+			if (job.tracks(pos) || job.target.supportPos().equals(pos)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static boolean shouldSwallowPlacementIntoPending(
+			ClientLevel level,
+			BlockPos clickedPos,
+			Direction direction,
+			LocalPlayer player
+	) {
+		BlockPos relative = clickedPos.relative(direction);
+		if (!isPendingCropPos(relative)) {
+			return false;
+		}
+
+		return player.getMainHandItem().getItem() instanceof BlockItem
+				|| player.getOffhandItem().getItem() instanceof BlockItem;
+	}
+
+	/**
+	 * Starts the client-side harvest for a validated crop and click.
+	 */
+	private static boolean beginHarvest(
+			Minecraft minecraft,
+			MultiPlayerGameMode gameMode,
+			LocalPlayer player,
+			InteractionHand hand,
+			HarvestTarget target,
+			BlockState brokenState,
+			Direction breakFace
+	) {
+		return enqueueHarvest(minecraft, gameMode, player, target, brokenState, breakFace);
+	}
+
+	private static boolean prepareJob(Minecraft minecraft, HarvestJob job, RcHarvestConfig config) {
+		ClientLevel level = minecraft.level;
+		LocalPlayer player = minecraft.player;
+		if (level == null || player == null || minecraft.gameMode == null) {
+			return false;
+		}
+
+		if (player.isSpectator() || minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR) {
+			return false;
+		}
+
+		if (!job.desync && !level.getBlockState(job.target.cropPos()).equals(job.matureState)) {
+			return false;
+		}
+
+		if (job.desync) {
+			// A queued desync job has not sent anything to the server yet. If the server
+			// already reported a different state for one of its positions while it was
+			// waiting (for example another player harvested the crop), do not run the job.
+			for (Map.Entry<BlockPos, BlockState> entry : job.originalStates.entrySet()) {
+				BlockState serverState = job.serverStates.get(entry.getKey());
+				if (serverState != null && !serverState.equals(entry.getValue())) {
+					return false;
+				}
+			}
 		}
 
 		return true;
 	}
 
-	private static void restoreSwitchedSlot(
-			MultiPlayerGameMode gameMode,
-			Inventory inventory,
-			int toolSlot,
-			int previousSlot
-	) {
-		if (toolSlot >= 0) {
-			inventory.selected = previousSlot;
-			((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
-		}
-	}
-
 	/**
-	 * Restores the slot selected before a slow break if the tool is still the active
-	 * slot. If the player deliberately picked another slot in the meantime, their choice
-	 * is left alone.
-	 */
-	private static void restoreMiningSlot(MultiPlayerGameMode gameMode, Inventory inventory, PendingHarvest pending) {
-		if (pending.toolSlot >= 0) {
-			if (inventory.selected == pending.toolSlot) {
-				inventory.selected = pending.previousSlot;
-				((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
-			}
-
-			pending.toolSlot = -1;
-		}
-	}
-
-	private static void restoreMiningSlots(Minecraft minecraft) {
-		if (minecraft.player == null || minecraft.gameMode == null) {
-			return;
-		}
-
-		Inventory inventory = minecraft.player.getInventory();
-		for (PendingHarvest pending : PENDING) {
-			restoreMiningSlot(minecraft.gameMode, inventory, pending);
-		}
-	}
-
-	/**
-	 * Called from the client tick. Drives pending mining, resolves server-compatibility
-	 * probes and performs at most one replant per tick so rapid harvesting stays orderly
-	 * and packet-friendly.
+	 * Called from the client tick. Drives the active job, resolves server-compatibility
+	 * probes and enforces the per-action pacing.
 	 */
 	public static void tick(Minecraft minecraft) {
 		tickCounter++;
@@ -387,157 +628,865 @@ public final class HarvestController {
 		}
 
 		if (trackedLevel != minecraft.level) {
-			restoreMiningSlots(minecraft);
+			abortAll(minecraft, false);
 			clearState();
 			trackedLevel = minecraft.level;
 			refreshServerHarvestDetection(minecraft.level);
 			return;
 		}
 
-		if (PENDING.isEmpty() && PROBES.isEmpty()) {
-			return;
-		}
-
 		if (minecraft.player.isSpectator() || minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR) {
-			restoreMiningSlots(minecraft);
-			PENDING.clear();
-			PROBES.clear();
+			abortAll(minecraft, true);
 			return;
 		}
 
 		RcHarvestConfig config = RcHarvestConfig.get();
-		MultiPlayerGameMode gameMode = minecraft.gameMode;
-		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
-		Inventory inventory = minecraft.player.getInventory();
 		long now = tickCounter;
 
 		if (!PROBES.isEmpty()) {
 			processProbes(minecraft, config, now);
 		}
 
-		for (int i = 0; i < PENDING.size(); i++) {
-			PendingHarvest pending = PENDING.get(i);
-			HarvestTarget target = pending.target;
-
-			if (now > pending.deadlineTick) {
-				if (pending.state == State.MINING) {
-					if (gameMode.isDestroying()
-							&& target.cropPos().equals(accessor.rcharvest$getDestroyBlockPos())) {
-						gameMode.stopDestroyBlock();
-					}
-
-					restoreMiningSlot(gameMode, inventory, pending);
-				}
-
-				PENDING.remove(i--);
-				continue;
-			}
-
-			if (pending.state == State.MINING) {
-				if (minecraft.level.getBlockState(target.cropPos()).isAir()
-						|| !gameMode.isDestroying()
-						|| !target.cropPos().equals(accessor.rcharvest$getDestroyBlockPos())) {
-					restoreMiningSlot(gameMode, inventory, pending);
-					PENDING.remove(i--);
-					continue;
-				}
-
-				if (!minecraft.player.canInteractWithBlock(target.cropPos(), 1.0)) {
-					gameMode.stopDestroyBlock();
-					restoreMiningSlot(gameMode, inventory, pending);
-					PENDING.remove(i--);
-					continue;
-				}
-
-				int sequence = continueDestroy(gameMode, target.cropPos(), pending.breakFace);
-				if (minecraft.level.getBlockState(target.cropPos()).isAir()) {
-					restoreMiningSlot(gameMode, inventory, pending);
-					if (pending.trackReplant && sequence >= 0) {
-						pending.state = State.AWAITING_ACK;
-						pending.breakSequence = sequence;
-						pending.deadlineTick = now + Math.max(100L, config.dropWaitTicks * 2L);
-					} else {
-						PENDING.remove(i--);
-					}
-				}
-
-				continue;
-			}
-
-			if (pending.state == State.AWAITING_ACK) {
-				continue;
-			}
-
-			if (pending.state == State.AWAITING_SERVER_BREAK) {
-				// A slow server can acknowledge STOP_DESTROY_BLOCK before it has
-				// finished its own delayed destroy. Wait for the block update that
-				// removes the crop, then replant as usual.
-				BlockState currentState = minecraft.level.getBlockState(target.cropPos());
-				if (currentState.isAir()) {
-					pending.state = State.READY;
-					pending.deadlineTick = now + Math.max(40L, config.dropWaitTicks);
-				} else if (!currentState.is(pending.brokenState.getBlock())) {
-					PENDING.remove(i--);
-				}
-
-				continue;
-			}
-
-			if (!minecraft.level.getBlockState(target.cropPos()).isAir()) {
-				PENDING.remove(i--);
-				continue;
-			}
-
-			SeedSource seed = SeedSource.find(minecraft.player, target.seed());
-
-			if (pending.state == State.WAITING_DROPS) {
-				if (seed == null) {
-					continue;
-				}
-
-				if (!minecraft.player.canInteractWithBlock(target.supportPos(), 1.0)) {
-					continue;
-				}
-
-				if (replant(minecraft, target, seed)) {
-					PENDING.remove(i--);
-					break;
-				}
-
-				PENDING.remove(i--);
-				continue;
-			}
-
-			if (seed == null) {
-				if (config.replantFromDrops && target.allowDropReplant()) {
-					pending.state = State.WAITING_DROPS;
-					pending.deadlineTick = now + config.dropWaitTicks;
+		if (active == null && !QUEUE.isEmpty() && now >= nextJobStartTick) {
+			while (active == null && !QUEUE.isEmpty() && now >= nextJobStartTick) {
+				HarvestJob job = QUEUE.remove(0);
+				if (prepareJob(minecraft, job, config)) {
+					active = job;
+					job.step = Step.START;
+					job.nextActionTick = now;
 				} else {
-					PENDING.remove(i--);
+					job.finished = true;
+					if (job.desync && job.masking) {
+						reconcileDesyncToServer(job, job.breakAccepted);
+					}
+					nextJobStartTick = now;
 				}
-
-				continue;
 			}
+		}
 
-			if (!minecraft.player.canInteractWithBlock(target.supportPos(), 1.0)) {
-				continue;
-			}
-
-			if (replant(minecraft, target, seed)) {
-				PENDING.remove(i--);
-				break;
-			}
-
-			PENDING.remove(i--);
+		if (active != null) {
+			tickJob(minecraft, active, config, now);
 		}
 
 		if (hasTransientPending()) {
-			// A non-instant harvest (cocoa) can finish mining after the right-click
-			// delay has elapsed. Hold the vanilla auto-repeat delay until the replant
-			// has been sent so holding the button does not trigger a stray use.
+			// Hold the vanilla auto-repeat delay while work is pending so holding right click
+			// cannot leak a stray vanilla use/placement. Explicit rapid clicks still reach the
+			// early click handler and are queued or swallowed.
 			MinecraftAccessor minecraftAccessor = (MinecraftAccessor) minecraft;
 			minecraftAccessor.rcharvest$setRightClickDelay(Math.max(minecraftAccessor.rcharvest$getRightClickDelay(), 4));
 		}
+	}
+
+	private static void tickJob(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		if (minecraft.player != null) {
+			syncPlayerSlotChoice(minecraft.player, job);
+		}
+
+		switch (job.step) {
+			case MINING -> tickMining(minecraft, job, config, now);
+			case WAIT_BREAK -> tickWaitBreak(minecraft, job, config, now);
+			case WAIT_DROPS -> tickWaitDrops(minecraft, job, config, now);
+			case WAIT_REPLANT -> tickWaitReplant(minecraft, job, config, now);
+			default -> {
+				if (now < job.nextActionTick) {
+					return;
+				}
+
+				switch (job.step) {
+					case START -> runStart(minecraft, job, config, now);
+					case BREAK -> runBreak(minecraft, job, config, now);
+					case CHOOSE_SEED -> runChooseSeed(minecraft, job, config, now);
+					case RESTORE_SLOT -> runRestoreSlot(minecraft, job, config, now);
+					default -> {
+					}
+				}
+			}
+		}
+	}
+
+	private static void runStart(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		MultiPlayerGameMode gameMode = minecraft.gameMode;
+		ClientLevel level = minecraft.level;
+		if (player == null || gameMode == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		Inventory inventory = player.getInventory();
+		int selectedSlot = inventory.selected;
+		if (selectedSlot != job.originalSlot && selectedSlot != job.modSelectedSlot) {
+			// The player picked a different slot after queuing this harvest; keep their
+			// choice as the slot to return to instead of restoring a stale one later.
+			job.originalSlot = selectedSlot;
+			job.modSelectedSlot = selectedSlot;
+		}
+
+		int toolSlot = config.preferFortuneTool
+				? FortuneTools.findBetterSlot(level, player, selectedSlot, config.protectNearlyBrokenTools)
+				: -1;
+		job.toolSlot = toolSlot;
+
+		if (toolSlot >= 0 && toolSlot != selectedSlot) {
+			inventory.selected = toolSlot;
+			job.toolSwitched = true;
+			job.modSelectedSlot = toolSlot;
+			ensureCarried(gameMode);
+			recordAction("switch_tool", job.target.cropPos(), toolSlot);
+			job.step = Step.BREAK;
+			job.nextActionTick = nextDelay(config);
+			return;
+		}
+
+		// If the player picked a different hotbar slot just before clicking, let the
+		// carried-slot packet go out on its own tick before the break starts.
+		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
+		if (selectedSlot != accessor.rcharvest$getCarriedIndex()) {
+			ensureCarried(gameMode);
+			recordAction("sync_slot", job.target.cropPos(), selectedSlot);
+			job.step = Step.BREAK;
+			job.nextActionTick = nextDelay(config);
+			return;
+		}
+
+		job.step = Step.BREAK;
+		runBreak(minecraft, job, config, now);
+	}
+
+	private static void runBreak(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		MultiPlayerGameMode gameMode = minecraft.gameMode;
+		ClientLevel level = minecraft.level;
+		if (player == null || gameMode == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		BlockPos cropPos = job.target.cropPos();
+
+		// Never send a break packet on the same tick as a slot change: if the player
+		// scrolled while this job was waiting, sync the carried slot first.
+		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
+		int selectedSlot = player.getInventory().selected;
+		if (selectedSlot != accessor.rcharvest$getCarriedIndex()) {
+			ensureCarried(gameMode);
+			recordAction("sync_slot", cropPos, selectedSlot);
+			job.nextActionTick = nextDelay(config);
+			return;
+		}
+
+		if (job.desync) {
+			if (player.blockActionRestricted(level, cropPos, gameMode.getPlayerMode())
+					|| !player.canInteractWithBlock(cropPos, 1.0)
+					|| !level.getWorldBorder().isWithinBounds(cropPos)) {
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				return;
+			}
+
+			int sequence = nextPredictionSequence(level);
+			if (!sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+					cropPos, job.breakFace, sequence)) {
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				return;
+			}
+
+			job.breakStartSequence = sequence;
+			job.breakSequence = sequence;
+			job.breakStartCropUpdates = updateCount(job, cropPos);
+			player.swing(InteractionHand.MAIN_HAND);
+			recordAction("break", cropPos, selectedSlot);
+
+			boolean instant = player.hasInfiniteMaterials()
+					|| job.matureState.getDestroyProgress(player, level, cropPos) >= 1.0F;
+			if (instant) {
+				job.slowBreak = false;
+				job.step = Step.WAIT_BREAK;
+				job.deadlineTick = now + timeoutTicks(minecraft);
+				job.nextActionTick = nextDelay(config);
+			} else {
+				job.slowBreak = true;
+				job.miningProgress = 0.0F;
+				job.miningTicks = 0;
+				job.step = Step.MINING;
+				job.deadlineTick = now + 1200;
+			}
+
+			return;
+		}
+
+		// Synced mode: let vanilla predict the break and send the normal packet.
+		capturedSequence = -1;
+		capturingPredictionSequence = true;
+		boolean started;
+		try {
+			started = gameMode.startDestroyBlock(cropPos, job.breakFace);
+		} finally {
+			capturingPredictionSequence = false;
+		}
+
+		int sequence = capturedSequence;
+		if (!started) {
+			// The destroy attempt was refused (for example by adventure-mode rules).
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		player.swing(InteractionHand.MAIN_HAND);
+		recordAction("break", cropPos, player.getInventory().selected);
+		job.breakStartSequence = sequence;
+
+		if (level.getBlockState(cropPos).isAir()) {
+			job.breakSequence = sequence;
+			job.slowBreak = false;
+			job.step = Step.WAIT_BREAK;
+			job.deadlineTick = now + 400;
+			job.nextActionTick = nextDelay(config);
+		} else {
+			job.slowBreak = true;
+			job.miningProgress = 0.0F;
+			job.miningTicks = 0;
+			job.step = Step.MINING;
+			job.deadlineTick = now + 1200;
+		}
+	}
+
+	private static void tickMining(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		MultiPlayerGameMode gameMode = minecraft.gameMode;
+		ClientLevel level = minecraft.level;
+		if (player == null || gameMode == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		BlockPos cropPos = job.target.cropPos();
+
+		if (now > job.deadlineTick) {
+			if (job.desync) {
+				sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
+						cropPos, Direction.DOWN, nextPredictionSequence(level));
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+			} else {
+				MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
+				if (gameMode.isDestroying() && cropPos.equals(accessor.rcharvest$getDestroyBlockPos())) {
+					gameMode.stopDestroyBlock();
+				}
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		if (job.desync) {
+			if (!player.canInteractWithBlock(cropPos, 1.0)
+					|| !level.getWorldBorder().isWithinBounds(cropPos)) {
+				sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
+						cropPos, Direction.DOWN, nextPredictionSequence(level));
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				return;
+			}
+
+			job.miningProgress += job.matureState.getDestroyProgress(player, level, cropPos);
+			job.miningTicks++;
+			if (job.miningProgress >= 1.0F) {
+				int sequence = nextPredictionSequence(level);
+				if (!sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
+						cropPos, job.breakFace, sequence)) {
+					rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+					return;
+				}
+
+				player.swing(InteractionHand.MAIN_HAND);
+				job.breakSequence = sequence;
+				job.slowBreak = true;
+				job.step = Step.WAIT_BREAK;
+				job.deadlineTick = now + timeoutTicks(minecraft);
+				job.nextActionTick = nextDelay(config);
+				recordAction("break_finish", cropPos, player.getInventory().selected);
+			} else {
+				// Vanilla's continueAttack swings on every continuing mining tick.
+				player.swing(InteractionHand.MAIN_HAND);
+			}
+
+			return;
+		}
+
+		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
+		if (!gameMode.isDestroying() || !cropPos.equals(accessor.rcharvest$getDestroyBlockPos())) {
+			if (level.getBlockState(cropPos).isAir()) {
+				int sequence = capturedSequence >= 0 ? capturedSequence : job.breakStartSequence;
+				job.breakSequence = sequence;
+				job.slowBreak = true;
+				job.step = Step.WAIT_BREAK;
+				job.deadlineTick = now + 400;
+				job.nextActionTick = nextDelay(config);
+			} else {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		if (!player.canInteractWithBlock(cropPos, 1.0)) {
+			gameMode.stopDestroyBlock();
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		capturedSequence = -1;
+		capturingPredictionSequence = true;
+		boolean continuing;
+		try {
+			continuing = gameMode.continueDestroyBlock(cropPos, job.breakFace);
+		} finally {
+			capturingPredictionSequence = false;
+		}
+
+		if (continuing) {
+			// Matches vanilla continueAttack: a swing is sent for every continuing tick,
+			// including the tick that sends STOP_DESTROY_BLOCK.
+			player.swing(InteractionHand.MAIN_HAND);
+		}
+
+		if (level.getBlockState(cropPos).isAir()) {
+			int sequence = capturedSequence >= 0 ? capturedSequence : job.breakStartSequence;
+			job.breakSequence = sequence;
+			job.slowBreak = true;
+			job.step = Step.WAIT_BREAK;
+			job.deadlineTick = now + 400;
+			job.nextActionTick = nextDelay(config);
+			recordAction("break_finish", cropPos, player.getInventory().selected);
+		}
+	}
+
+	private static void tickWaitBreak(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		ClientLevel level = minecraft.level;
+		if (player == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		if (now > job.deadlineTick) {
+			if (job.desync) {
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+			} else {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		BlockPos cropPos = job.target.cropPos();
+
+		if (!job.desync) {
+			if (!hasAck(job.breakSequence)) {
+				return;
+			}
+
+			BlockState current = level.getBlockState(cropPos);
+			if (current.isAir()) {
+				onBreakAccepted(job, config, now);
+				return;
+			}
+
+			if (current.is(job.matureState.getBlock()) && job.slowBreak) {
+				// A slow server can acknowledge STOP_DESTROY_BLOCK before finishing its own
+				// delayed destroy. Wait for the block update that removes the crop.
+				if (!job.delayedBreakWait) {
+					job.delayedBreakWait = true;
+					job.deadlineTick = now + Math.max(40L, Math.min(600L, job.miningTicks * 2L + 20L));
+				}
+				return;
+			}
+
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		boolean acked = hasAck(job.breakSequence);
+		BlockState serverState = job.serverStates.get(cropPos);
+		boolean stateAir = serverState != null && serverState.isAir();
+		boolean updateSeen = updateCount(job, cropPos) > job.breakStartCropUpdates;
+
+		if (stateAir && acked) {
+			onBreakAccepted(job, config, now);
+			return;
+		}
+
+		if (acked) {
+			if (updateSeen && serverState != null && !serverState.isAir()) {
+				// The server sent back a non-air state after processing the break: rejected.
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				return;
+			}
+
+			if (job.slowBreak && !updateSeen) {
+				// Server accepted STOP but is finishing the destroy on a later tick.
+				if (!job.delayedBreakWait) {
+					job.delayedBreakWait = true;
+					job.deadlineTick = now + Math.max(40L, Math.min(600L, job.miningTicks * 2L + 20L));
+				}
+				return;
+			}
+
+			// Instant break acknowledged without an air update, or rejected with a state
+			// update: either way the server did not remove the crop.
+			rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+		}
+	}
+
+	private static void onBreakAccepted(HarvestJob job, RcHarvestConfig config, long now) {
+		job.breakAccepted = true;
+		job.delayedBreakWait = false;
+		job.deadlineTick = 0;
+		if (job.desync) {
+			// Breaking a crop also removes the upper half of a tall plant. Make sure the
+			// server-state snapshot used for reconciliation reflects that even if no
+			// separate update arrived for the upper position.
+			for (Map.Entry<BlockPos, BlockState> entry : job.expectedStates.entrySet()) {
+				if (entry.getValue().isAir()) {
+					job.serverStates.putIfAbsent(entry.getKey(), Blocks.AIR.defaultBlockState());
+				}
+			}
+		}
+
+		job.step = Step.CHOOSE_SEED;
+		job.nextActionTick = nextDelay(config);
+	}
+
+	private static void runChooseSeed(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		MultiPlayerGameMode gameMode = minecraft.gameMode;
+		ClientLevel level = minecraft.level;
+		if (player == null || gameMode == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		HarvestTarget target = job.target;
+		if (!player.canInteractWithBlock(target.supportPos(), 1.0)) {
+			if (job.desync) {
+				reconcileDesyncNoReplant(minecraft, job, config, now);
+			} else {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		if (!job.desync && !level.getBlockState(target.cropPos()).isAir()) {
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		SeedSource source = SeedSource.find(player, target.seed(), config.useOffhandSeeds);
+		if (source == null) {
+			if (config.replantFromDrops && target.allowDropReplant()) {
+				job.step = Step.WAIT_DROPS;
+				job.deadlineTick = now + config.dropWaitTicks;
+			} else {
+				if (job.desync) {
+					reconcileDesyncNoReplant(minecraft, job, config, now);
+				} else {
+					job.failed = true;
+					goRestoreOrFinish(minecraft, job, config, now);
+				}
+			}
+			return;
+		}
+
+		Inventory inventory = player.getInventory();
+		if (source.hand() == InteractionHand.MAIN_HAND) {
+			if (!inventory.getItem(source.hotbarSlot()).is(target.seed())) {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+				return;
+			}
+
+			if (source.hotbarSlot() != inventory.selected) {
+				inventory.selected = source.hotbarSlot();
+				job.modSelectedSlot = source.hotbarSlot();
+				ensureCarried(gameMode);
+				recordAction("switch_seed", target.cropPos(), source.hotbarSlot());
+				job.nextActionTick = nextDelay(config);
+				return;
+			}
+		} else if (!player.getOffhandItem().is(target.seed())) {
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		BlockHitResult hitResult = new BlockHitResult(
+				faceCenter(target.supportPos(), target.face()),
+				target.face(),
+				target.supportPos(),
+				false
+		);
+
+		if (job.desync) {
+			int sequence = nextPredictionSequence(level);
+			ensureCarried(gameMode);
+			if (minecraft.getConnection() == null) {
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.replant_failed");
+				return;
+			}
+
+			minecraft.getConnection().send(new ServerboundUseItemOnPacket(source.hand(), hitResult, sequence));
+			// Vanilla swings optimistically when the local use succeeds; we do the same for
+			// the optimistic placement.
+			player.swing(source.hand());
+			job.useSequence = sequence;
+			job.step = Step.WAIT_REPLANT;
+			job.deadlineTick = now + timeoutTicks(minecraft);
+			job.nextActionTick = nextDelay(config);
+			recordAction("use_seed", target.cropPos(), inventory.selected);
+			return;
+		}
+
+		int sequence = useSeedSynced(minecraft, player, gameMode, level, job, source, hitResult);
+		if (sequence == Integer.MIN_VALUE) {
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		job.useSequence = sequence;
+		job.step = Step.WAIT_REPLANT;
+		job.deadlineTick = now + 400;
+		job.nextActionTick = nextDelay(config);
+		recordAction("use_seed", target.cropPos(), inventory.selected);
+	}
+
+	/**
+	 * Uses the seed through the normal vanilla client use-item-on path so the placement is
+	 * predicted and its sequence is tracked. Returns the prediction sequence, or
+	 * {@link Integer#MIN_VALUE} when the local use failed.
+	 */
+	private static int useSeedSynced(
+			Minecraft minecraft,
+			LocalPlayer player,
+			MultiPlayerGameMode gameMode,
+			ClientLevel level,
+			HarvestJob job,
+			SeedSource source,
+			BlockHitResult hitResult
+	) {
+		capturedSequence = -1;
+		capturingPredictionSequence = true;
+		internalUse = true;
+		InteractionResult result;
+		int sequence;
+		try {
+			result = gameMode.useItemOn(player, source.hand(), hitResult);
+			sequence = capturedSequence;
+		} finally {
+			internalUse = false;
+			capturingPredictionSequence = false;
+		}
+
+		if (result.consumesAction()) {
+			player.swing(source.hand());
+		} else {
+			return Integer.MIN_VALUE;
+		}
+
+		if (level.getBlockState(job.target.cropPos()).isAir()) {
+			return Integer.MIN_VALUE;
+		}
+
+		return sequence;
+	}
+
+	private static void tickWaitDrops(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		ClientLevel level = minecraft.level;
+		if (player == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		if (now > job.deadlineTick) {
+			if (job.desync) {
+				reconcileDesyncNoReplant(minecraft, job, config, now);
+			} else {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		HarvestTarget target = job.target;
+		if (!player.canInteractWithBlock(target.supportPos(), 1.0)) {
+			return;
+		}
+
+		if (!job.desync && !level.getBlockState(target.cropPos()).isAir()) {
+			job.failed = true;
+			goRestoreOrFinish(minecraft, job, config, now);
+			return;
+		}
+
+		SeedSource source = SeedSource.find(player, target.seed(), config.useOffhandSeeds);
+		if (source != null) {
+			job.step = Step.CHOOSE_SEED;
+			job.nextActionTick = nextDelay(config);
+		}
+	}
+
+	private static void tickWaitReplant(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		ClientLevel level = minecraft.level;
+		if (player == null || level == null) {
+			finishJob(minecraft, job, config, now);
+			return;
+		}
+
+		if (now > job.deadlineTick) {
+			if (job.desync) {
+				rollbackDesync(minecraft, job, config, now, "rcharvest.message.replant_failed");
+			} else {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		if (!job.desync) {
+			if (!hasAck(job.useSequence)) {
+				return;
+			}
+
+			if (matchesExpected(job, level)) {
+				afterReplantSuccess(minecraft, job, config, now);
+			} else {
+				job.failed = true;
+				goRestoreOrFinish(minecraft, job, config, now);
+			}
+			return;
+		}
+
+		if (!hasAck(job.useSequence)) {
+			return;
+		}
+
+		if (matchesServerExpected(job)) {
+			finalizeDesync(job);
+			afterReplantSuccess(minecraft, job, config, now);
+		} else {
+			rollbackDesync(minecraft, job, config, now, "rcharvest.message.replant_failed");
+		}
+	}
+
+	private static boolean matchesExpected(HarvestJob job, ClientLevel level) {
+		for (Map.Entry<BlockPos, BlockState> entry : job.expectedStates.entrySet()) {
+			if (!level.getBlockState(entry.getKey()).equals(entry.getValue())) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static boolean matchesServerExpected(HarvestJob job) {
+		BlockPos cropPos = job.target.cropPos();
+		for (Map.Entry<BlockPos, BlockState> entry : job.expectedStates.entrySet()) {
+			BlockState serverState = job.serverStates.get(entry.getKey());
+			if (serverState == null) {
+				// handleUseItemOn always sends an update for the crop position; an update
+				// for a secondary position (for example the upper half of a tall plant)
+				// may be folded into the lower block update, in which case the optimistic
+				// state is already the intended result.
+				if (entry.getKey().equals(cropPos)) {
+					return false;
+				}
+				continue;
+			}
+
+			if (!serverState.equals(entry.getValue())) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static void finalizeDesync(HarvestJob job) {
+		ClientLevel level = trackedLevel;
+		if (level != null) {
+			for (Map.Entry<BlockPos, BlockState> entry : job.expectedStates.entrySet()) {
+				BlockState serverState = job.serverStates.get(entry.getKey());
+				if (serverState != null && !level.getBlockState(entry.getKey()).equals(serverState)) {
+					level.setBlock(entry.getKey(), serverState, 19);
+				}
+			}
+		}
+
+		job.masking = false;
+	}
+
+	/**
+	 * Applies the authoritative server state (or the state before the optimistic change)
+	 * and stops masking. Used for failures and cleanup.
+	 */
+	private static void applyAuthoritativeState(HarvestJob job, boolean forceAirFallback) {
+		ClientLevel level = trackedLevel;
+		if (level != null) {
+			for (Map.Entry<BlockPos, BlockState> entry : job.expectedStates.entrySet()) {
+				BlockPos pos = entry.getKey();
+				BlockState fallback = forceAirFallback
+						? Blocks.AIR.defaultBlockState()
+						: job.originalStates.getOrDefault(pos, entry.getValue());
+				BlockState targetState = job.serverStates.getOrDefault(pos, fallback);
+				if (!level.getBlockState(pos).equals(targetState)) {
+					level.setBlock(pos, targetState, 19);
+				}
+			}
+		}
+
+		job.masking = false;
+	}
+
+	private static void reconcileDesyncToServer(HarvestJob job, boolean forceAirFallback) {
+		applyAuthoritativeState(job, forceAirFallback || job.breakAccepted);
+	}
+
+	private static void reconcileDesyncNoReplant(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		applyAuthoritativeState(job, job.breakAccepted);
+		job.failed = true;
+		goRestoreOrFinish(minecraft, job, config, now);
+	}
+
+	private static void rollbackDesync(
+			Minecraft minecraft,
+			HarvestJob job,
+			RcHarvestConfig config,
+			long now,
+			String messageKey
+	) {
+		applyAuthoritativeState(job, job.breakAccepted);
+		rollbackCount++;
+		if (config.showActionBarMessages && minecraft.player != null) {
+			minecraft.player.displayClientMessage(
+					Component.translatable(messageKey).withStyle(ChatFormatting.RED),
+					true
+			);
+		}
+
+		job.failed = true;
+		goRestoreOrFinish(minecraft, job, config, now);
+	}
+
+	private static void afterReplantSuccess(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		if (needsSlotRestore(minecraft, job)) {
+			job.step = Step.RESTORE_SLOT;
+			job.nextActionTick = nextDelay(config);
+		} else {
+			finishJob(minecraft, job, config, now);
+		}
+	}
+
+	private static void goRestoreOrFinish(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		if (needsSlotRestore(minecraft, job)) {
+			job.step = Step.RESTORE_SLOT;
+			job.nextActionTick = nextDelay(config);
+		} else {
+			finishJob(minecraft, job, config, now);
+		}
+	}
+
+	private static void syncPlayerSlotChoice(LocalPlayer player, HarvestJob job) {
+		int selected = player.getInventory().selected;
+		if (selected != job.originalSlot && selected != job.modSelectedSlot) {
+			// The player deliberately picked another slot while the harvest was running.
+			// Treat that as the slot to return to once the mod is done with temporary
+			// tool or seed switches.
+			job.originalSlot = selected;
+			job.modSelectedSlot = selected;
+		}
+	}
+
+	private static boolean shouldRestoreSlot(LocalPlayer player, HarvestJob job) {
+		int selected = player.getInventory().selected;
+		// Only restore the slot the mod left selected. If the player deliberately picked
+		// another slot in the meantime, their choice wins.
+		return selected != job.originalSlot && selected == job.modSelectedSlot;
+	}
+
+	private static boolean needsSlotRestore(Minecraft minecraft, HarvestJob job) {
+		return minecraft.player != null && shouldRestoreSlot(minecraft.player, job);
+	}
+
+	private static void runRestoreSlot(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		LocalPlayer player = minecraft.player;
+		MultiPlayerGameMode gameMode = minecraft.gameMode;
+		if (player != null && gameMode != null && shouldRestoreSlot(player, job)) {
+			player.getInventory().selected = job.originalSlot;
+			ensureCarried(gameMode);
+			recordAction("restore_slot", job.target.cropPos(), job.originalSlot);
+		}
+
+		finishJob(minecraft, job, config, now);
+	}
+
+	private static void finishJob(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+		if (job.desync && job.masking) {
+			// Safety net: never leave a masked position behind if a job ends unexpectedly.
+			applyAuthoritativeState(job, job.breakAccepted);
+		}
+
+		job.finished = true;
+		if (active == job) {
+			active = null;
+		}
+
+		nextJobStartTick = nextDelay(config);
+	}
+
+	private static long nextDelay(RcHarvestConfig config) {
+		int interval = Math.max(1, Math.min(10, config.actionIntervalTicks));
+		int jitter = Math.max(0, Math.min(5, config.timingJitterTicks));
+		int extra = jitter > 0 ? RANDOM.nextInt(jitter + 1) : 0;
+		return tickCounter + interval + extra;
+	}
+
+	private static void ensureCarried(MultiPlayerGameMode gameMode) {
+		((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
+	}
+
+	private static boolean sendPlayerAction(
+			Minecraft minecraft,
+			ServerboundPlayerActionPacket.Action action,
+			BlockPos pos,
+			Direction direction,
+			int sequence
+	) {
+		if (minecraft.getConnection() == null) {
+			return false;
+		}
+
+		minecraft.getConnection().send(new ServerboundPlayerActionPacket(action, pos, direction, sequence));
+		return true;
+	}
+
+	private static int nextPredictionSequence(ClientLevel level) {
+		BlockStatePredictionHandler handler = ((ClientLevelAccessor) level).rcharvest$getBlockStatePredictionHandler();
+		try (BlockStatePredictionHandler predicting = handler.startPredicting()) {
+			return predicting.currentSequence();
+		}
+	}
+
+	private static boolean hasAck(int sequence) {
+		return sequence < 0 || lastAckSequence >= sequence;
+	}
+
+	private static int updateCount(HarvestJob job, BlockPos pos) {
+		return job.serverUpdateCounts.getOrDefault(pos, 0);
 	}
 
 	private static void processProbes(Minecraft minecraft, RcHarvestConfig config, long now) {
@@ -585,7 +1534,7 @@ public final class HarvestController {
 			}
 
 			// No server-side harvest mod answered: remember that for this crop block and
-			// carry out the harvest on the client after all.
+			// queue the client-side harvest after all.
 			SERVER_HARVEST_ABSENT.add(block);
 			PROBES.remove(i--);
 			if (fallbacks == null) {
@@ -600,7 +1549,20 @@ public final class HarvestController {
 					break;
 				}
 
-				beginHarvest(minecraft, gameMode, player, probe.hand, probe.target, probe.matureState, probe.hitFace);
+				BlockState matureState = level.getBlockState(probe.target.cropPos());
+				if (!matureState.equals(probe.matureState)) {
+					continue;
+				}
+
+				beginHarvest(
+						minecraft,
+						gameMode,
+						player,
+						probe.hand,
+						probe.target,
+						probe.matureState,
+						probe.hitFace
+				);
 			}
 		}
 	}
@@ -650,9 +1612,10 @@ public final class HarvestController {
 
 	/**
 	 * Sends an ordinary use-block packet aimed at the crop, but with its face pointing
-	 * into the crop's support block. Server-side right-click-harvest mods only look at
-	 * the target position, while a vanilla server cannot place the held item against a
-	 * face whose neighbouring cell is already occupied by the support block.
+	 * into the crop's support block and its hit location on that face plane. Server-side
+	 * right-click-harvest mods only look at the target position, while a vanilla server
+	 * cannot place the held item against a face whose neighbouring cell is occupied by the
+	 * support block.
 	 */
 	private static void sendProbe(
 			Minecraft minecraft,
@@ -663,7 +1626,7 @@ public final class HarvestController {
 	) {
 		Direction safeFace = target.face().getOpposite();
 		BlockHitResult probeHit = new BlockHitResult(
-				Vec3.atCenterOf(target.cropPos()),
+				faceCenter(target.cropPos(), safeFace),
 				safeFace,
 				target.cropPos(),
 				false
@@ -673,19 +1636,18 @@ public final class HarvestController {
 		// predict any block changes, so the packet matches what a vanilla client sends.
 		int sequence = 1;
 		if (minecraft.level != null) {
-			BlockStatePredictionHandler predictionHandler = ((ClientLevelAccessor) minecraft.level)
-					.rcharvest$getBlockStatePredictionHandler();
-			try (BlockStatePredictionHandler predicting = predictionHandler.startPredicting()) {
-				sequence = predicting.currentSequence();
-			}
+			sequence = nextPredictionSequence(minecraft.level);
 		}
 
-		((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
+		ensureCarried(gameMode);
 		if (minecraft.getConnection() != null) {
 			minecraft.getConnection().send(new ServerboundUseItemOnPacket(hand, probeHit, sequence));
 		}
 
-		player.swing(hand);
+		// The probe's local use fails (it cannot place against the support block), so a
+		// vanilla client would not swing here either.
+		lastProbeHit = probeHit;
+		recordAction("probe", target.cropPos(), player.getInventory().selected);
 	}
 
 	private static int probeTimeoutTicks(Minecraft minecraft) {
@@ -698,6 +1660,18 @@ public final class HarvestController {
 		}
 
 		return Math.max(3, Math.min(40, 3 + (latency + 49) / 50));
+	}
+
+	private static int timeoutTicks(Minecraft minecraft) {
+		int latency = 0;
+		if (minecraft.getConnection() != null && minecraft.player != null) {
+			PlayerInfo info = minecraft.getConnection().getPlayerInfo(minecraft.player.getUUID());
+			if (info != null) {
+				latency = Math.max(0, info.getLatency());
+			}
+		}
+
+		return Math.max(20, Math.min(200, 20 + (latency / 50) * 2));
 	}
 
 	/**
@@ -732,17 +1706,9 @@ public final class HarvestController {
 	private static boolean hasTransientPending() {
 		// Probes are deliberately not included: another click on the probed crop is
 		// swallowed by the existing probe, while clicks elsewhere can still be handled
-		// normally. Once a probe falls back to a harvest, the resulting pending states
-		// below hold the right-click delay so an auto-repeat cannot fire a stray use.
-		for (PendingHarvest pending : PENDING) {
-			if (pending.state == State.AWAITING_ACK
-					|| pending.state == State.AWAITING_SERVER_BREAK
-					|| pending.state == State.READY) {
-				return true;
-			}
-		}
-
-		return false;
+		// normally. Once a probe falls back to a harvest, the queued job holds the
+		// right-click delay so an auto-repeat cannot fire a stray use.
+		return active != null || !QUEUE.isEmpty();
 	}
 
 	/**
@@ -751,62 +1717,85 @@ public final class HarvestController {
 	 * the server actually accepted.
 	 */
 	public static void onBlockChangedAck(ClientLevel level, int sequence) {
-		if (level != trackedLevel || PENDING.isEmpty()) {
+		if (level != trackedLevel) {
 			return;
 		}
 
-		RcHarvestConfig config = RcHarvestConfig.get();
+		if (sequence > lastAckSequence) {
+			lastAckSequence = sequence;
+		}
+	}
 
-		for (int i = 0; i < PENDING.size(); i++) {
-			PendingHarvest pending = PENDING.get(i);
-			if (pending.state != State.AWAITING_ACK
-					|| pending.breakSequence < 0
-					|| pending.breakSequence > sequence) {
-				continue;
-			}
+	/**
+	 * Called at the head of {@code ClientLevel.setServerVerifiedBlockState}. While a desync
+	 * job is active, server block updates for its crop positions are recorded instead of
+	 * being applied so the optimistic client view does not flicker.
+	 */
+	public static boolean maskServerBlockUpdate(ClientLevel level, BlockPos pos, BlockState state) {
+		if (level != trackedLevel) {
+			return false;
+		}
 
-			if (level.getBlockState(pending.target.cropPos()).isAir()) {
-				pending.state = State.READY;
-				pending.deadlineTick = tickCounter + Math.max(40L, config.dropWaitTicks);
-			} else if (level.getBlockState(pending.target.cropPos()).is(pending.brokenState.getBlock())) {
-				// The crop is still there. This is either a rejected break or a slow
-				// server that will finish destroying the block on a later tick. Give
-				// the server a short window to send the delayed block update.
-				long miningTicks = Math.max(1L, tickCounter - pending.startTick);
-				pending.state = State.AWAITING_SERVER_BREAK;
-				pending.deadlineTick = tickCounter + Math.min(600L, Math.max(40L, miningTicks * 2L + 20L));
-			} else {
-				// Something else is in the crop position now; never plant on top of it.
-				PENDING.remove(i--);
+		boolean masked = false;
+		if (active != null && active.desync && active.masking && active.tracks(pos)) {
+			recordServerUpdate(active, pos, state);
+			masked = true;
+		}
+
+		for (HarvestJob job : QUEUE) {
+			if (job.desync && job.masking && job.tracks(pos)) {
+				recordServerUpdate(job, pos, state);
+				masked = true;
 			}
 		}
+
+		return masked;
+	}
+
+	private static void recordServerUpdate(HarvestJob job, BlockPos pos, BlockState state) {
+		job.serverStates.put(pos, state);
+		job.serverUpdateCounts.merge(pos, 1, Integer::sum);
+		job.serverUpdates++;
+	}
+
+	/**
+	 * Whether a server block-destruction progress packet for {@code pos} belongs to a
+	 * desync job and should be suppressed so its crack overlay does not appear on the
+	 * optimistically updated client block.
+	 */
+	public static boolean shouldMaskBlockDestruction(BlockPos pos) {
+		if (active != null && active.desync && active.masking && active.tracks(pos)) {
+			return true;
+		}
+
+		for (HarvestJob job : QUEUE) {
+			if (job.desync && job.masking && job.tracks(pos)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
 	 * Called from the prediction handler whenever a new prediction sequence starts.
 	 */
 	public static void onPredictionStarted(int sequence) {
-		if (capturingBreakSequence) {
+		if (capturingPredictionSequence) {
 			capturedSequence = sequence;
 		}
 	}
 
 	public static boolean hasPendingWork() {
-		return !PENDING.isEmpty() || !PROBES.isEmpty();
+		return active != null || !QUEUE.isEmpty() || !PROBES.isEmpty();
 	}
 
 	/**
 	 * Whether the controller is currently driving a slow block break (cocoa and other
-	 * non-instant crops) through the vanilla destroy loop.
+	 * non-instant crops).
 	 */
 	public static boolean isMining() {
-		for (PendingHarvest pending : PENDING) {
-			if (pending.state == State.MINING) {
-				return true;
-			}
-		}
-
-		return false;
+		return active != null && active.step == Step.MINING;
 	}
 
 	/**
@@ -816,125 +1805,115 @@ public final class HarvestController {
 		return serverHarvestPresent;
 	}
 
+	public static List<ActionRecord> actionHistory() {
+		return List.copyOf(ACTION_HISTORY);
+	}
+
+	public static void clearActionHistory() {
+		ACTION_HISTORY.clear();
+	}
+
+	public static int rollbackCount() {
+		return rollbackCount;
+	}
+
+	public static @Nullable BlockHitResult lastProbeHit() {
+		return lastProbeHit;
+	}
+
+	private static void recordAction(String action, BlockPos pos, int slot) {
+		if (ACTION_HISTORY.size() >= MAX_ACTION_HISTORY) {
+			ACTION_HISTORY.remove(0);
+		}
+
+		ACTION_HISTORY.add(new ActionRecord(tickCounter, action, pos.immutable(), slot));
+	}
+
 	public static void clear() {
-		restoreMiningSlots(Minecraft.getInstance());
+		Minecraft minecraft = Minecraft.getInstance();
+		abortAll(minecraft, true);
 		clearState();
+		ACTION_HISTORY.clear();
+		rollbackCount = 0;
+		lastProbeHit = null;
 		trackedLevel = null;
+	}
+
+	private static void abortAll(Minecraft minecraft, boolean reconcileClient) {
+		List<HarvestJob> jobs = new ArrayList<>();
+		if (active != null) {
+			jobs.add(active);
+		}
+		jobs.addAll(QUEUE);
+
+		LocalPlayer player = minecraft.player;
+		MultiPlayerGameMode gameMode = minecraft.gameMode;
+		if (reconcileClient && player != null && gameMode != null) {
+			for (HarvestJob job : jobs) {
+				if (job.desync && job.masking) {
+					applyAuthoritativeState(job, job.breakAccepted);
+				}
+			}
+
+			if (!jobs.isEmpty()) {
+				HarvestJob first = jobs.get(0);
+				if (shouldRestoreSlot(player, first)) {
+					player.getInventory().selected = first.originalSlot;
+					if (minecraft.getConnection() != null) {
+						ensureCarried(gameMode);
+					}
+				}
+			}
+		}
+
+		if (gameMode != null && player != null && gameMode.isDestroying()) {
+			MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
+			for (HarvestJob job : jobs) {
+				if (!job.desync && job.step == Step.MINING
+						&& job.target.cropPos().equals(accessor.rcharvest$getDestroyBlockPos())) {
+					gameMode.stopDestroyBlock();
+					break;
+				}
+			}
+		}
+
+		for (HarvestJob job : jobs) {
+			job.masking = false;
+			job.finished = true;
+		}
+
+		QUEUE.clear();
+		active = null;
+		PROBES.clear();
 	}
 
 	private static void syncLevel(ClientLevel level) {
 		if (trackedLevel != level) {
-			restoreMiningSlots(Minecraft.getInstance());
+			Minecraft minecraft = Minecraft.getInstance();
+			abortAll(minecraft, false);
 			clearState();
 			trackedLevel = level;
 		}
 	}
 
 	private static void clearState() {
-		PENDING.clear();
+		QUEUE.clear();
+		active = null;
 		PROBES.clear();
 		SERVER_HARVEST_ABSENT.clear();
 		serverHarvestPresent = false;
-	}
-
-	private static int destroy(MultiPlayerGameMode gameMode, BlockPos pos, Direction face) {
+		lastAckSequence = -1;
+		nextJobStartTick = 0;
+		internalUse = false;
+		capturingPredictionSequence = false;
 		capturedSequence = -1;
-		capturingBreakSequence = true;
-
-		boolean started;
-		try {
-			started = gameMode.startDestroyBlock(pos, face);
-		} finally {
-			capturingBreakSequence = false;
-		}
-
-		return started ? capturedSequence : Integer.MIN_VALUE;
 	}
 
-	private static int continueDestroy(MultiPlayerGameMode gameMode, BlockPos pos, Direction face) {
-		capturedSequence = -1;
-		capturingBreakSequence = true;
-
-		try {
-			gameMode.continueDestroyBlock(pos, face);
-		} finally {
-			capturingBreakSequence = false;
-		}
-
-		return capturedSequence;
-	}
-
-	private static boolean replant(Minecraft minecraft, HarvestTarget target, SeedSource source) {
-		LocalPlayer player = minecraft.player;
-		MultiPlayerGameMode gameMode = minecraft.gameMode;
-		ClientLevel level = minecraft.level;
-		if (player == null || gameMode == null || level == null) {
-			return false;
-		}
-
-		if (player.isSpectator() || gameMode.getPlayerMode() == GameType.SPECTATOR) {
-			return false;
-		}
-
-		if (!level.getBlockState(target.cropPos()).isAir()
-				|| !player.canInteractWithBlock(target.supportPos(), 1.0)) {
-			return false;
-		}
-
-		InteractionHand hand = source.hand();
-		Inventory inventory = player.getInventory();
-		int previousSlot = inventory.selected;
-
-		if (hand == InteractionHand.MAIN_HAND) {
-			if (!inventory.getItem(source.hotbarSlot()).is(target.seed())) {
-				return false;
-			}
-		} else if (!player.getOffhandItem().is(target.seed())) {
-			return false;
-		}
-
-		boolean switched = false;
-		boolean planted = false;
-		InteractionResult result;
-
-		try {
-			if (hand == InteractionHand.MAIN_HAND && source.hotbarSlot() != previousSlot) {
-				inventory.selected = source.hotbarSlot();
-				switched = true;
-			}
-
-			BlockHitResult hitResult = new BlockHitResult(
-					faceCenter(target.supportPos(), target.face()),
-					target.face(),
-					target.supportPos(),
-					false
-			);
-
-			internalUse = true;
-			result = gameMode.useItemOn(player, hand, hitResult);
-			if (result.consumesAction()) {
-				// Swing before restoring the hotbar slot, matching the packet order of
-				// a vanilla right-click followed by a quick slot switch back.
-				player.swing(hand);
-				planted = true;
-			}
-		} finally {
-			internalUse = false;
-
-			if (switched) {
-				inventory.selected = previousSlot;
-				((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
-			}
-		}
-
-		return planted && !level.getBlockState(target.cropPos()).isAir();
-	}
-
-	private static Vec3 faceCenter(BlockPos supportPos, Direction face) {
+	private static Vec3 faceCenter(BlockPos blockPos, Direction face) {
 		return new Vec3(
-				supportPos.getX() + 0.5 + face.getStepX() * 0.5,
-				supportPos.getY() + 0.5 + face.getStepY() * 0.5,
-				supportPos.getZ() + 0.5 + face.getStepZ() * 0.5
+				blockPos.getX() + 0.5 + face.getStepX() * 0.5,
+				blockPos.getY() + 0.5 + face.getStepY() * 0.5,
+				blockPos.getZ() + 0.5 + face.getStepZ() * 0.5
 		);
 	}
 }

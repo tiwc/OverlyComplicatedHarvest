@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
@@ -34,8 +35,11 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -131,8 +135,9 @@ public final class CropRules {
 			}
 
 			// A mature pitcher crop drops a pitcher plant, not a pod, so waiting for
-			// its own drops can never supply the replant. Only replant from the inventory.
-			return groundTarget(cropPos, Items.PITCHER_POD, Blocks.PITCHER_CROP, false, false, false);
+			// its own drops can never supply the replant. Only harvest it when the player
+			// already carries a pod to put back.
+			return groundTarget(cropPos, Items.PITCHER_POD, Blocks.PITCHER_CROP, false, true, false);
 		}
 
 		// A fully grown torchflower crop turns into the flower block itself. It is only
@@ -280,14 +285,61 @@ public final class CropRules {
 		if (placement == null) {
 			// Double-high plants only report a placement while the cell above is free;
 			// the mature upper half is still standing until the crop is broken.
-			return doublePlant && blockItem.getBlock().defaultBlockState().canSurvive(level, target.cropPos());
+			return doublePlant && blockItem.getBlock().defaultBlockState()
+					.canSurvive(withoutMatureCrop(level, target.cropPos()), target.cropPos());
 		}
 
 		if (requireSameBlock && placement.getBlock() != block) {
 			return false;
 		}
 
-		return placement.canSurvive(level, target.cropPos());
+		// The mature crop is still present while we simulate placement. Some plants
+		// (for example rice, whose own fluid state is water) would otherwise pass
+		// canSurvive only because of the block that is about to be broken. Evaluate
+		// survival as if the crop position had already been cleared.
+		return placement.canSurvive(withoutMatureCrop(level, target.cropPos()), target.cropPos());
+	}
+
+	/**
+	 * Returns a read-only view of {@code level} where the mature crop at {@code cropPos}
+	 * has already been removed. Only the block and fluid lookups used by crop survival
+	 * checks are overridden; everything else is delegated to the real level.
+	 */
+	private static LevelReader withoutMatureCrop(Level level, BlockPos cropPos) {
+		return (LevelReader) Proxy.newProxyInstance(
+				LevelReader.class.getClassLoader(),
+				new Class<?>[]{LevelReader.class},
+				(proxy, method, args) -> {
+					if (method.getDeclaringClass() == Object.class) {
+						return switch (method.getName()) {
+							case "toString" -> "CropRulesLevelView[" + cropPos.toShortString() + "]";
+							case "hashCode" -> System.identityHashCode(proxy);
+							case "equals" -> proxy == args[0];
+							default -> null;
+						};
+					}
+
+					if (args != null && args.length == 1 && cropPos.equals(args[0])) {
+						if (method.getName().equals("getBlockState")) {
+							return Blocks.AIR.defaultBlockState();
+						}
+
+						if (method.getName().equals("getFluidState")) {
+							return Fluids.EMPTY.defaultFluidState();
+						}
+
+						if (method.getName().equals("getBlockEntity")) {
+							return null;
+						}
+					}
+
+					try {
+						return method.invoke(level, args);
+					} catch (InvocationTargetException exception) {
+						throw exception.getCause();
+					}
+				}
+		);
 	}
 
 	@SuppressWarnings("unchecked")
