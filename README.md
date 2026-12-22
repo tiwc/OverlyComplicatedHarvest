@@ -1,29 +1,50 @@
 # Right Click Harvest
 
-A client-side Fabric mod for **Minecraft 1.21.11** that harvests and replants a mature crop with a single right-click.
+A client-side Fabric mod that harvests and replants a mature crop with a single right-click. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version).
 
 ## What it does
 
 Right-click a fully grown crop and the mod will, in one motion:
 
-1. Break the crop using the normal vanilla break action.
-2. Pick the matching seed from your selected hotbar slot, your offhand, or another hotbar slot.
-3. Use that seed on the crop's support block, then restore your previously selected slot.
+1. Temporarily select the best Fortune tool in your hotbar if it is better than the item you are holding (see [Fortune tool priority](#fortune-tool-priority)).
+2. Break the crop using the normal vanilla break action.
+3. Pick the matching seed from your selected hotbar slot, your offhand, or another hotbar slot.
+4. Use that seed on the crop's support block, then restore your previously selected slot.
 
 Nothing needs to be installed on the server. The mod only sends ordinary vanilla packets (block breaking, held-slot changes, item use, and hand swings); it does not register custom payload channels or spoof your rotation.
+
+### Fortune tool priority
+
+The server decides crop drops from the item held when the block is destroyed, so the tool only needs to be selected for the break itself. When `preferFortuneTool` is enabled (the default):
+
+- If the item in your selected slot has no Fortune (or a lower level) and another hotbar slot holds a tool with a higher Fortune level, the mod briefly switches to the highest-Fortune tool for the break and restores your original slot before replanting. Ties keep the item you already selected.
+- Tools that would break on the next use (remaining durability of 1) are skipped so a nearly broken tool is not sacrificed for one harvest.
+- For instant crops (wheat, carrots, potatoes, beetroots, nether wart, modded crops) the slot is restored immediately after the break. For slow crops (cocoa and other blocks that need a short mining sequence) the tool stays selected until mining finishes, then the slot is restored; if you deliberately pick another slot in the meantime, your choice is kept.
+- In creative mode no tool switching is done.
+- Set `preferFortuneTool` to `false` to always use the item you are holding.
+
+### Crops that are never broken
+
+Blocks that define their own right-click behaviour are left completely to vanilla, because a normal right-click already delivers their harvest or other interaction:
+
+- Sweet berry bushes (right-click harvests berries without removing the bush).
+- Modded crops or plants that override the block-use method to hand out produce on right-click.
+- Any block in Right Click Harvest's `rightclickharvest:blacklist` tag.
+
+This check runs before any crop family is considered and matches the block-use method by its erased parameter and return types, so it also works for modded blocks after Fabric remaps Minecraft to intermediary names.
 
 ### Supported crops
 
 - Wheat, carrots, potatoes, and beetroots
 - Cocoa (mined with a short vanilla break sequence, then replanted on the same side of the log)
 - Nether wart
-- Pitcher crop (click either half; it is replanted as a fresh pod)
-- Mature torchflower on farmland (only if you have torchflower seeds, since the flower does not drop seeds)
+- Pitcher crop (1.20.1 and newer; click either half, it is replanted as a fresh pod)
+- Mature torchflower on farmland (1.20.1 and newer; only if you have torchflower seeds, since the flower does not drop seeds)
 - Other modded `CropBlock` crops, using the block's own clone item as the seed
-- Auto-detected modded (and vanilla) plants that expose an integer age property, are mature at its maximum value, and whose own block item replants them — for example sweet berry bushes, chorus flowers, and many modded bushes. These always require their seed/plant item in your inventory.
+- Auto-detected modded (and vanilla) plants that expose an integer age property, are mature at its maximum value, and whose own block item replants them — for example chorus flowers and many modded bushes. These always require their seed/plant item in your inventory.
 - Tall auto-detected plants with lower and upper halves (such as double-high modded crops); click either half.
 
-Before an auto-detected plant is broken, the mod simulates placing its seed on the support block. Plants whose seed cannot actually be placed back (for example crops that need water or a special placement context) are left untouched. Stems, saplings, bamboo, cactus, sugar cane, and growing vine/kelp blocks are never auto-detected.
+Before an auto-detected plant is broken, the mod simulates placing its seed on the support block. Plants whose seed cannot actually be placed back (for example crops that need water or a special placement context) are left untouched. Stems, saplings, bamboo, cactus, sugar cane, growing vine/kelp blocks, and any plant with its own right-click behaviour (including sweet berry bushes) are never auto-detected.
 
 If you have no matching seed in your inventory, standard crops (including modded `CropBlock` crops), cocoa, and nether wart can optionally wait for their drops to be picked up and replant from those. Pitcher crops, torchflowers, and auto-detected plants are only replanted from seeds already in your inventory.
 
@@ -53,6 +74,7 @@ The config file is created at `config/rcharvest.json`:
   "enabled": true,
   "sneakToBypass": true,
   "replantFromDrops": true,
+  "preferFortuneTool": true,
   "deferToServerHarvestMods": true,
   "dropWaitTicks": 60
 }
@@ -60,31 +82,46 @@ The config file is created at `config/rcharvest.json`:
 
 `dropWaitTicks` is clamped between 10 and 200 ticks. Missing fields in an older config file fall back to their defaults.
 
-## Requirements
+## Supported versions
 
-- Minecraft 1.21.11
-- Fabric Loader 0.20.1 or newer
-- Fabric API
+Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/`:
+
+| Minecraft | Java | Fabric API | Notes |
+|---|---|---|---|
+| 26.4.1 | 25 | 0.170.0+26.4.1 | Unobfuscated Loom plugin (`net.fabricmc.fabric-loom`), no remapping |
+| 1.21.11 | 21 | 0.141.7+1.21.11 | Reference branch with end-to-end client gametests |
+| 1.21.1 | 21 | 0.116.19+1.21.1 | Prediction-sequence break acknowledgement |
+| 1.20.1 | 17 | 0.92.13+1.20.1 | `BlockBehaviour.use` right-click detection, no pitcher/torchflower |
+| 1.16.5 | 8 | 0.42.0+1.16 | Single source set; break confirmation via `ClientboundBlockBreakAckPacket`; depends on Fabric API's legacy `fabric` mod id |
+| 1.16.1 | 8 | 0.18.0+build.387-1.16.1 | As 1.16.5, without `ClientPlayConnectionEvents` (older Fabric API); no SLF4J dependency (uses `java.util.logging`) |
+
+Notes for older versions:
+
+- Minecraft 1.16.x has no block-change prediction sequence. The mod instead tracks the vanilla `ClientboundBlockBreakAckPacket` acknowledgement and delayed-destroy block updates: a rejected break restores the crop and nothing is replanted, and a slow server destroy waits for the block update that removes the crop.
+- Pitcher crops and torchflowers were added after 1.16, so they are only handled on 1.20.1 and newer.
+- 1.21.11 and 26.4.1 include Fabric's client gametest suite. Older versions have no Fabric client gametest API; their builds were verified by compilation against official mappings, intermediary mixin-target inspection, and jar inspection.
 
 ## Building
 
-Requires Java 21 for compilation. This project uses Gradle's Loom plugin and targets Java 21.
+Use the JDK listed for the branch (Java 25 for 26.4.1, 21 for 1.21.x, 17 for 1.20.1; the 1.16.x branches compile with `--release 8` and can be built with a modern JDK). This project uses Gradle's Loom plugin.
 
 ```powershell
 .\gradlew.bat build
 ```
 
-The built mod is placed in `build/libs/`. Copy **`rcharvest-1.0.0.jar`** into your `mods` folder — do not use `rcharvest-1.0.0-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod.
+The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`rcharvest-1.1.0+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod.
+
+On 1.16.5 and 1.16.1 the mod depends on the legacy Fabric API mod id `fabric` (used by Fabric API 0.42.0+1.16 and 0.18.0+build.387-1.16.1), so it loads with the unmodified Fabric API jar and does not need a `fabric-api` compatibility shim.
 
 ## Client gametests
 
-The project includes end-to-end Fabric client gametests that join a real singleplayer world, use simulated mouse and keyboard input, and verify the resulting server-side block states and inventories.
+The 1.21.11 branch includes end-to-end Fabric client gametests that join a real singleplayer world, use simulated mouse and keyboard input, and verify the resulting server-side block states and inventories.
 
 ```powershell
 .\gradlew.bat runClientGameTest
 ```
 
-The tests cover wheat harvesting and slot restoration, seed preference order, sneak bypass, the toggle key, spectator and adventure guards, cocoa (including holding right-click through a slow break), nether wart, pitcher crops, torchflowers, drop-based replanting, modded plants (`CropBlock`, age-based bushes, sweet berry bushes, double-high crops, and an unreplantable plant), server-side right-click-harvest deferral, and chat-warning detection.
+The tests cover wheat harvesting and slot restoration, seed preference order, Fortune tool priority, right-click harvest blocks, sneak bypass, the toggle key, spectator and adventure guards, cocoa (including holding right-click through a slow break), nether wart, pitcher crops, torchflowers, drop-based replanting, modded plants (`CropBlock`, age-based bushes, sweet berry bushes, double-high crops, and an unreplantable plant), server-side right-click-harvest deferral, and chat-warning detection.
 
 ## A note on stealth
 
