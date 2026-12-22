@@ -1,6 +1,12 @@
 # Right Click Harvest
 
-A client-side Fabric mod that harvests and replants a mature crop with a single right-click. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version).
+**Status: Beta (`1.1.0-beta.1`)** · [Download the latest beta release](https://github.com/tiwc/rcharvest/releases)
+
+> [!WARNING]
+> **Beta software — you can be kicked or banned for using it.**
+> This is an early beta of a client-side automation mod. It only sends ordinary vanilla packets, but it still automates breaking and replanting crops and switching hotbar slots. Many servers treat auto-harvest, auto-replant, macros, or client-side automation as cheating even when only vanilla packets are sent, and server rules or anti-cheat plugins may punish it whether or not the server has a harvest mod installed. Using this mod on a server that does not explicitly allow it can get you kicked or banned. Check the server's rules first, and only use it in singleplayer or on servers that permit it. **Use at your own risk.**
+
+A client-side Fabric mod that harvests and replants a mature crop with a single right-click. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version). Prebuilt jars for every version are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
 
 ## What it does
 
@@ -84,7 +90,7 @@ The config file is created at `config/rcharvest.json`:
 
 ## Supported versions
 
-Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/`:
+Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/` (also attached to the GitHub pre-release):
 
 | Minecraft | Java | Fabric API | Notes |
 |---|---|---|---|
@@ -109,7 +115,7 @@ Use the JDK listed for the branch (Java 25 for 26.4.1, 21 for 1.21.x, 17 for 1.2
 .\gradlew.bat build
 ```
 
-The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`rcharvest-1.1.0+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod.
+The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`rcharvest-1.1.0-beta.1+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod.
 
 On 1.16.5 and 1.16.1 the mod depends on the legacy Fabric API mod id `fabric` (used by Fabric API 0.42.0+1.16 and 0.18.0+build.387-1.16.1), so it loads with the unmodified Fabric API jar and does not need a `fabric-api` compatibility shim.
 
@@ -125,4 +131,4 @@ The tests cover wheat harvesting and slot restoration, seed preference order, Fo
 
 ## A note on stealth
 
-The mod is designed to look like normal player actions: it uses vanilla packets, natural timing, normal reach checks, and at most one replant per tick. That said, no client-side automation can be guaranteed undetectable on every server. Servers with anti-cheat or gameplay rules that forbid auto-replant should be respected.
+The mod is designed to look like normal player actions: it uses vanilla packets, natural timing, normal reach checks, and at most one replant per tick. That said, no client-side automation can be guaranteed undetectable on every server. Servers with anti-cheat or gameplay rules that forbid auto-harvest, auto-replant, macros, or client-side automation may kick or ban you for using this mod. This beta is provided as-is with no guarantee of acceptance on any server: respect server rules and use it at your own risk.
