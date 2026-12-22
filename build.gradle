@@ -6,7 +6,7 @@ version = project.version
 group = project.group
 
 base {
-	archivesName = 'rcharvest'
+	archivesName = 'och'
 }
 
 repositories {
@@ -53,7 +53,7 @@ java {
 
 jar {
 	from('LICENSE') {
-		rename { "${it}_rcharvest" }
+		rename { "${it}_och" }
 	}
 }
 

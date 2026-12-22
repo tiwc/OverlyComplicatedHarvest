@@ -1,12 +1,10 @@
-# Right Click Harvest
+# Overly Complicated Harvest (OCH)
 
-**Status: Beta (`1.1.0-beta.1`)** · [Download the latest beta release](https://github.com/tiwc/rcharvest/releases)
+**Status: Beta (`1.2.0-beta.1`)** — [Download the latest beta release](https://github.com/tiwc/rcharvest/releases)
 
-> [!WARNING]
-> **Beta software — you can be kicked or banned for using it.**
-> This is an early beta of a client-side automation mod. It only sends ordinary vanilla packets, but it still automates breaking and replanting crops and switching hotbar slots. Many servers treat auto-harvest, auto-replant, macros, or client-side automation as cheating even when only vanilla packets are sent, and server rules or anti-cheat plugins may punish it whether or not the server has a harvest mod installed. Using this mod on a server that does not explicitly allow it can get you kicked or banned. Check the server's rules first, and only use it in singleplayer or on servers that permit it. **Use at your own risk.**
+Overly Complicated Harvest (OCH) is a client-side Fabric mod that harvests and replants a mature crop with a single right-click. It is the successor to Right Click Harvest: the mod id stays `rcharvest` and the config stays at `config/rcharvest.json`, so existing setups keep working. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version), and prebuilt jars are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
 
-A client-side Fabric mod that harvests and replants a mature crop with a single right-click. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version). Prebuilt jars for every version are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
+OCH runs entirely on your client and only sends ordinary vanilla actions (block breaking, held-slot changes, item use, and hand swings); nothing needs to be installed on the server. It does automate harvesting, replanting, and hotbar switching, so please follow the rules of any server you play on — some servers do not allow automation mods. If in doubt, use it in singleplayer or on servers that permit it.
 
 ## What it does
 
@@ -14,18 +12,29 @@ Right-click a fully grown crop and the mod will, in one motion:
 
 1. Temporarily select the best Fortune tool in your hotbar if it is better than the item you are holding (see [Fortune tool priority](#fortune-tool-priority)).
 2. Break the crop using the normal vanilla break action.
-3. Pick the matching seed from your selected hotbar slot, your offhand, or another hotbar slot.
+3. Pick the matching seed from your selected hotbar slot, your offhand (if enabled), or another hotbar slot.
 4. Use that seed on the crop's support block, then restore your previously selected slot.
 
-Nothing needs to be installed on the server. The mod only sends ordinary vanilla packets (block breaking, held-slot changes, item use, and hand swings); it does not register custom payload channels or spoof your rotation.
+Clicks are queued and paced by ticks, so rapid clicks stay orderly. Each packet-producing step is separated by at least one tick plus optional random jitter, and a slot change always happens on its own tick before the action that needs it. Clicking another crop while a harvest is running queues it (up to 32 pending harvests). Clicking a crop that already has a pending harvest is ignored, so the click cannot place a block on the crop or trigger a second use.
+
+The mod only sends ordinary vanilla packets; it does not register custom payload channels or spoof your rotation.
+
+### Modes: `synced` and `desync`
+
+`mode` chooses how your screen is updated while the vanilla actions are sent:
+
+- **`synced`** (default) — normal vanilla break prediction and server acknowledgement, followed by a predicted seed placement. The client only changes a block when the server accepts it, so what you see matches what the server has done.
+- **`desync`** — your client shows the harvest immediately as replanted while the same paced vanilla actions are sent to the server. Intermediate server block updates for the crop are masked so there is no flicker. When the server's state arrives, the client reconciles to it; if the server rejects the break or the replant, the client rolls back to the server's state and shows a short action bar notice (when `showActionBarMessages` is enabled).
+
+In both modes, `actionIntervalTicks` and `timingJitterTicks` control how quickly actions are sent and how much random delay is added between them.
 
 ### Fortune tool priority
 
 The server decides crop drops from the item held when the block is destroyed, so the tool only needs to be selected for the break itself. When `preferFortuneTool` is enabled (the default):
 
 - If the item in your selected slot has no Fortune (or a lower level) and another hotbar slot holds a tool with a higher Fortune level, the mod briefly switches to the highest-Fortune tool for the break and restores your original slot before replanting. Ties keep the item you already selected.
-- Tools that would break on the next use (remaining durability of 1) are skipped so a nearly broken tool is not sacrificed for one harvest.
-- For instant crops (wheat, carrots, potatoes, beetroots, nether wart, modded crops) the slot is restored immediately after the break. For slow crops (cocoa and other blocks that need a short mining sequence) the tool stays selected until mining finishes, then the slot is restored; if you deliberately pick another slot in the meantime, your choice is kept.
+- When `protectNearlyBrokenTools` is enabled (the default), tools with only 1 durability left are skipped so a nearly broken tool is not sacrificed for one harvest.
+- For all crops the tool is only needed for the break itself, so the slot you were on is restored after replanting. If you deliberately pick another slot in the meantime, your choice is kept.
 - In creative mode no tool switching is done.
 - Set `preferFortuneTool` to `false` to always use the item you are holding.
 
@@ -52,7 +61,7 @@ This check runs before any crop family is considered and matches the block-use m
 
 Before an auto-detected plant is broken, the mod simulates placing its seed on the support block. Plants whose seed cannot actually be placed back (for example crops that need water or a special placement context) are left untouched. Stems, saplings, bamboo, cactus, sugar cane, growing vine/kelp blocks, and any plant with its own right-click behaviour (including sweet berry bushes) are never auto-detected.
 
-If you have no matching seed in your inventory, standard crops (including modded `CropBlock` crops), cocoa, and nether wart can optionally wait for their drops to be picked up and replant from those. Pitcher crops, torchflowers, and auto-detected plants are only replanted from seeds already in your inventory.
+Seeds are taken from your selected hotbar slot first, then your offhand if `useOffhandSeeds` is enabled, then the rest of your hotbar. If you have no matching seed in your inventory, standard crops (including modded `CropBlock` crops), cocoa, and nether wart can optionally wait for their drops to be picked up and replant from those (controlled by `replantFromDrops` and `dropWaitTicks`). Pitcher crops, torchflowers, and auto-detected plants are only replanted from seeds already in your inventory.
 
 ### Compatibility with server-side Right Click Harvest
 
@@ -71,9 +80,13 @@ Crops those server mods do not handle (pitcher crops, torchflowers, sweet berry 
 
 - **Right-click a mature crop** — harvest and replant.
 - **Sneak + right-click** — bypass the mod and use vanilla behaviour.
-- **G** — toggle harvesting on or off (rebindable in Controls → Right Click Harvest).
+- **Toggle harvesting** — **unbound by default**. Bind a key in Controls → Overly Complicated Harvest if you want a quick on/off toggle. When action bar messages are on, toggling shows a short status line.
 
-The config file is created at `config/rcharvest.json`:
+### Configured screen (optional)
+
+On 1.21.11 and 1.21.1, OCH works with [Configured](https://modrinth.com/mod/configured). Install Configured alongside OCH and open the settings from Mod Menu → Overly Complicated Harvest → Configured. Every option is also available by editing the config file directly.
+
+The config file lives at `config/rcharvest.json`:
 
 ```json
 {
@@ -81,31 +94,53 @@ The config file is created at `config/rcharvest.json`:
   "sneakToBypass": true,
   "replantFromDrops": true,
   "preferFortuneTool": true,
+  "protectNearlyBrokenTools": true,
+  "useOffhandSeeds": true,
   "deferToServerHarvestMods": true,
+  "showActionBarMessages": true,
+  "mode": "synced",
+  "actionIntervalTicks": 1,
+  "timingJitterTicks": 1,
   "dropWaitTicks": 60
 }
 ```
 
-`dropWaitTicks` is clamped between 10 and 200 ticks. Missing fields in an older config file fall back to their defaults.
+| Setting | Default | Description |
+|---|---|---|
+| `enabled` | `true` | Master switch. When `false`, right-clicks are left to vanilla. |
+| `mode` | `"synced"` | `"synced"` waits for the server before changing the crop on your screen. `"desync"` shows the harvest immediately on your client, masks intermediate server updates, and rolls back if the server rejects it. |
+| `sneakToBypass` | `true` | Hold sneak while right-clicking to use normal vanilla behaviour instead of harvesting. |
+| `replantFromDrops` | `true` | If no seed is in your hotbar or offhand, wait briefly for the crop's drops to be picked up and replant with those. |
+| `preferFortuneTool` | `true` | Temporarily switch to the best Fortune tool in the hotbar for the break, then restore your original slot. |
+| `protectNearlyBrokenTools` | `true` | Skip Fortune tools that have only 1 durability point left. |
+| `useOffhandSeeds` | `true` | Use seeds from the offhand before switching to another hotbar slot. |
+| `deferToServerHarvestMods` | `true` | Let a server-side right-click-harvest mod handle compatible crops instead of harvesting client-side (uses its tags, a harmless probe click, and its chat warning for detection). |
+| `showActionBarMessages` | `true` | Show short status messages above the hotbar, including toggle and desync rollback notices. |
+| `actionIntervalTicks` | `1` | Minimum ticks between packet-producing harvest actions (1–10). Higher values look slower and more deliberate. |
+| `timingJitterTicks` | `1` | Adds a random extra delay of 0 to this many ticks between actions (0–5). |
+| `dropWaitTicks` | `60` | How many ticks to wait for crop drops to be picked up before giving up on replanting (10–200). |
+
+Numeric values are clamped to their allowed ranges. Missing fields in an older config file fall back to their defaults, so upgrades keep your existing settings.
 
 ## Supported versions
 
-Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/` (also attached to the GitHub pre-release):
+Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/` (also attached to the GitHub pre-release). Jars are named `och-1.2.0-beta.1+<mc>.jar`.
 
-| Minecraft | Java | Fabric API | Notes |
-|---|---|---|---|
-| 26.4.1 | 25 | 0.170.0+26.4.1 | Unobfuscated Loom plugin (`net.fabricmc.fabric-loom`), no remapping |
-| 1.21.11 | 21 | 0.141.7+1.21.11 | Reference branch with end-to-end client gametests |
-| 1.21.1 | 21 | 0.116.19+1.21.1 | Prediction-sequence break acknowledgement |
-| 1.20.1 | 17 | 0.92.13+1.20.1 | `BlockBehaviour.use` right-click detection, no pitcher/torchflower |
-| 1.16.5 | 8 | 0.42.0+1.16 | Single source set; break confirmation via `ClientboundBlockBreakAckPacket`; depends on Fabric API's legacy `fabric` mod id |
-| 1.16.1 | 8 | 0.18.0+build.387-1.16.1 | As 1.16.5, without `ClientPlayConnectionEvents` (older Fabric API); no SLF4J dependency (uses `java.util.logging`) |
+| Minecraft | Java | Fabric API | Jar | Notes |
+|---|---|---|---|---|
+| 26.4.1 | 25 | 0.170.0+26.4.1 | `och-1.2.0-beta.1+26.4.1.jar` | Unobfuscated Loom plugin (`net.fabricmc.fabric-loom`), no remapping; end-to-end client gametests (including Farmer's Delight) |
+| 1.21.11 | 21 | 0.141.7+1.21.11 | `och-1.2.0-beta.1+1.21.11.jar` | Reference branch with end-to-end client gametests (including Farmer's Delight); optional Configured screen |
+| 1.21.1 | 21 | 0.116.19+1.21.1 | `och-1.2.0-beta.1+1.21.1.jar` | Prediction-sequence break acknowledgement; optional Configured screen; end-to-end client gametests (including Farmer's Delight and Croptopia) |
+| 1.20.1 | 17 | 0.92.13+1.20.1 | `och-1.2.0-beta.1+1.20.1.jar` | `BlockBehaviour.use` right-click detection, no pitcher/torchflower |
+| 1.16.5 | 8 | 0.42.0+1.16 | `och-1.2.0-beta.1+1.16.5.jar` | Single source set; break confirmation via `ClientboundBlockBreakAckPacket`; depends on Fabric API's legacy `fabric` mod id |
+| 1.16.1 | 8 | 0.18.0+build.387-1.16.1 | `och-1.2.0-beta.1+1.16.1.jar` | As 1.16.5, without `ClientPlayConnectionEvents` (older Fabric API); no SLF4J dependency (uses `java.util.logging`) |
 
 Notes for older versions:
 
+- The optional Configured settings screen is available on 1.21.11 and 1.21.1 only.
 - Minecraft 1.16.x has no block-change prediction sequence. The mod instead tracks the vanilla `ClientboundBlockBreakAckPacket` acknowledgement and delayed-destroy block updates: a rejected break restores the crop and nothing is replanted, and a slow server destroy waits for the block update that removes the crop.
 - Pitcher crops and torchflowers were added after 1.16, so they are only handled on 1.20.1 and newer.
-- 1.21.11 and 26.4.1 include Fabric's client gametest suite. Older versions have no Fabric client gametest API; their builds were verified by compilation against official mappings, intermediary mixin-target inspection, and jar inspection.
+- 1.21.11, 26.4.1, and 1.21.1 include Fabric's client gametest suite (the 1.21.1 branch uses a test-only standalone client gametest API with the unrelated world-export mixin removed, because Fabric API 0.116.x predates that module). 1.20.1 and 1.16.x have no Fabric client gametest API; their builds were verified by compilation against official mappings, mixin-target inspection, and jar inspection.
 
 ## Building
 
@@ -115,20 +150,22 @@ Use the JDK listed for the branch (Java 25 for 26.4.1, 21 for 1.21.x, 17 for 1.2
 .\gradlew.bat build
 ```
 
-The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`rcharvest-1.1.0-beta.1+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod.
+The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`och-1.2.0-beta.1+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod. If you are upgrading from Right Click Harvest, remove the old `rcharvest-*.jar` first: the new jar uses the same mod id, and keeping both would load the same mod twice.
 
 On 1.16.5 and 1.16.1 the mod depends on the legacy Fabric API mod id `fabric` (used by Fabric API 0.42.0+1.16 and 0.18.0+build.387-1.16.1), so it loads with the unmodified Fabric API jar and does not need a `fabric-api` compatibility shim.
 
 ## Client gametests
 
-The 1.21.11 branch includes end-to-end Fabric client gametests that join a real singleplayer world, use simulated mouse and keyboard input, and verify the resulting server-side block states and inventories.
+The 1.21.11, 26.4.1, and 1.21.1 branches include end-to-end Fabric client gametests that join a real singleplayer world, use simulated mouse and keyboard input, and verify the resulting server-side block states and inventories.
 
 ```powershell
 .\gradlew.bat runClientGameTest
 ```
 
-The tests cover wheat harvesting and slot restoration, seed preference order, Fortune tool priority, right-click harvest blocks, sneak bypass, the toggle key, spectator and adventure guards, cocoa (including holding right-click through a slow break), nether wart, pitcher crops, torchflowers, drop-based replanting, modded plants (`CropBlock`, age-based bushes, sweet berry bushes, double-high crops, and an unreplantable plant), server-side right-click-harvest deferral, and chat-warning detection.
+Automated client gametests cover the main scenarios: wheat harvesting and slot restoration, seed preference order, Fortune tool priority (including nearly-broken tool protection), right-click harvest blocks, sneak bypass, the unbound default toggle key and toggle-off behaviour, spectator and adventure guards, config validation/persistence, rapid multi-click queuing with paced actions, offhand seed preference, `desync` immediate updates with masked server updates and rollback when the break or replant is rejected, the optional Configured provider, cocoa (including holding right-click through a slow break), nether wart, pitcher crops, torchflowers, drop-based replanting, modded plants, and server-side right-click-harvest deferral and chat-warning detection.
 
-## A note on stealth
+1.21.11 runs 28 scenarios, including Farmer's Delight crops and the optional Configured provider check. 1.21.1 runs the same 28 scenarios plus Croptopia (29 total), covering harvest/replant, Fortune tool selection, and drop-based replanting for those modded crops. 26.4.1 runs 27 scenarios: the same suite except the Configured provider check (Configured is not available for 26.4.1). 1.20.1 and 1.16.x are verified by compilation against official mappings, mixin-target inspection, and jar inspection instead.
 
-The mod is designed to look like normal player actions: it uses vanilla packets, natural timing, normal reach checks, and at most one replant per tick. That said, no client-side automation can be guaranteed undetectable on every server. Servers with anti-cheat or gameplay rules that forbid auto-harvest, auto-replant, macros, or client-side automation may kick or ban you for using this mod. This beta is provided as-is with no guarantee of acceptance on any server: respect server rules and use it at your own risk.
+## A note on servers
+
+OCH uses ordinary vanilla packets, natural timing, normal reach checks, and at most one harvest action at a time. That said, it is still a client-side automation mod, and no client-side automation can be guaranteed to be allowed or undetected on every server. Servers with anti-cheat or gameplay rules that forbid auto-harvest, auto-replant, macros, or client-side automation may not permit it. Please respect server rules and use OCH only where such mods are allowed. This beta is provided as-is, with no guarantee of acceptance on any server.

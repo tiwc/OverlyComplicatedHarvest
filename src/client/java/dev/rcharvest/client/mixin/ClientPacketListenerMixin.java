@@ -2,7 +2,7 @@ package dev.rcharvest.client.mixin;
 
 import dev.rcharvest.client.harvest.HarvestController;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundChatPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,8 +16,10 @@ public abstract class ClientPacketListenerMixin {
 		HarvestController.onSystemMessage(packet.getMessage());
 	}
 
-	@Inject(method = "handleBlockUpdate", at = @At("TAIL"))
-	private void rcharvest$handleBlockUpdate(ClientboundBlockUpdatePacket packet, CallbackInfo ci) {
-		HarvestController.onBlockUpdate(packet.getPos());
+	@Inject(method = "handleBlockDestruction", at = @At("HEAD"), cancellable = true)
+	private void rcharvest$handleBlockDestruction(ClientboundBlockDestructionPacket packet, CallbackInfo ci) {
+		if (HarvestController.shouldMaskBlockDestruction(packet.getPos())) {
+			ci.cancel();
+		}
 	}
 }
