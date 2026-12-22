@@ -13,4 +13,7 @@ public interface MultiPlayerGameModeAccessor {
 
 	@Accessor("destroyBlockPos")
 	BlockPos rcharvest$getDestroyBlockPos();
+
+	@Accessor("carriedIndex")
+	int rcharvest$getCarriedIndex();
 }

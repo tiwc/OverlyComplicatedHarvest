@@ -20,4 +20,19 @@ public abstract class MinecraftMixin {
 			ci.cancel();
 		}
 	}
+
+	/**
+	 * Catch the right-click before vanilla's {@code startUseItem} drops it while a slow
+	 * break is active or starts sending its own use packet. This also lets rapid clicks
+	 * be queued instead of leaking through as vanilla item placement.
+	 */
+	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
+	private void rcharvest$startUseItem(CallbackInfo ci) {
+		Minecraft minecraft = (Minecraft) (Object) this;
+		if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hitResult
+				&& HarvestController.tryHarvestFromClick(minecraft, hitResult)) {
+			((MinecraftAccessor) minecraft).rcharvest$setRightClickDelay(4);
+			ci.cancel();
+		}
+	}
 }

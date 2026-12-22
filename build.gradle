@@ -6,6 +6,10 @@ plugins {
 version = project.version
 group = project.group
 
+base {
+	archivesName = 'och'
+}
+
 repositories {
 }
 
@@ -48,7 +52,7 @@ java {
 }
 
 jar {
-	def projectName = project.name
+	def projectName = base.archivesName.get()
 	inputs.property "projectName", projectName
 
 	from("LICENSE") {
