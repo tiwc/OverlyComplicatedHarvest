@@ -1,6 +1,5 @@
 package dev.rcharvest.gametest;
 
-import com.mojang.serialization.MapCodec;
 import java.util.function.Function;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -28,7 +27,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.DoublePlantBlock;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -152,8 +151,8 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 						.mapColor(MapColor.PLANT)
 						.noCollision()
 						.instabreak()
-						.sound(SoundType.CROP)
-						.pushReaction(PushReaction.DESTROY))
+						.sound(BlockSoundSets.CROP)
+						.pushReaction(PushReaction.POPPED))
 		);
 
 		ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(NAMESPACE, itemPath));
@@ -168,7 +167,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 	 * item" pattern, like a modded berry bush.
 	 */
 	public static final class TestBushBlock extends VegetationBlock {
-		public static final MapCodec<TestBushBlock> CODEC = simpleCodec(TestBushBlock::new);
 		public static final IntegerProperty AGE = IntegerProperty.create("age", 0, 3);
 		private static final VoxelShape SHAPE = Block.column(12.0, 0.0, 12.0);
 
@@ -177,10 +175,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 			registerDefaultState(stateDefinition.any().setValue(AGE, 0));
 		}
 
-		@Override
-		public MapCodec<TestBushBlock> codec() {
-			return CODEC;
-		}
 
 		@Override
 		protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -202,16 +196,11 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 	 * A modded CropBlock subclass with its own seed item.
 	 */
 	public static final class TestCropBlock extends CropBlock {
-		public static final MapCodec<TestCropBlock> CODEC = simpleCodec(TestCropBlock::new);
 
 		public TestCropBlock(BlockBehaviour.Properties properties) {
 			super(properties);
 		}
 
-		@Override
-		public MapCodec<TestCropBlock> codec() {
-			return CODEC;
-		}
 
 		@Override
 		protected ItemLike getBaseSeedId() {
@@ -223,7 +212,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 	 * A tall age-based plant with a lower/upper half, like a modded double-high crop.
 	 */
 	public static final class TestDoubleCropBlock extends DoublePlantBlock {
-		public static final MapCodec<TestDoubleCropBlock> CODEC = simpleCodec(TestDoubleCropBlock::new);
 		public static final IntegerProperty AGE = IntegerProperty.create("age", 0, 3);
 
 		public TestDoubleCropBlock(BlockBehaviour.Properties properties) {
@@ -233,10 +221,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 					.setValue(AGE, 0));
 		}
 
-		@Override
-		public MapCodec<TestDoubleCropBlock> codec() {
-			return CODEC;
-		}
 
 		@Override
 		protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -256,7 +240,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 	 * farmland, so the mod must leave it alone.
 	 */
 	public static final class TestUnreplantableBushBlock extends VegetationBlock {
-		public static final MapCodec<TestUnreplantableBushBlock> CODEC = simpleCodec(TestUnreplantableBushBlock::new);
 		public static final IntegerProperty AGE = IntegerProperty.create("age", 0, 3);
 		private static final VoxelShape SHAPE = Block.column(12.0, 0.0, 12.0);
 
@@ -265,10 +248,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 			registerDefaultState(stateDefinition.any().setValue(AGE, 0));
 		}
 
-		@Override
-		public MapCodec<TestUnreplantableBushBlock> codec() {
-			return CODEC;
-		}
 
 		@Override
 		protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -298,7 +277,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 	 * The mod must leave it to vanilla right-click handling instead of breaking it.
 	 */
 	public static final class TestRightClickBushBlock extends VegetationBlock {
-		public static final MapCodec<TestRightClickBushBlock> CODEC = simpleCodec(TestRightClickBushBlock::new);
 		public static final IntegerProperty AGE = IntegerProperty.create("age", 0, 3);
 		private static final VoxelShape SHAPE = Block.column(12.0, 0.0, 12.0);
 
@@ -307,10 +285,6 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 			registerDefaultState(stateDefinition.any().setValue(AGE, 0));
 		}
 
-		@Override
-		public MapCodec<TestRightClickBushBlock> codec() {
-			return CODEC;
-		}
 
 		@Override
 		protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -353,16 +327,11 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 	 * The mod must not break or replant it.
 	 */
 	public static final class TestRightClickCropBlock extends CropBlock {
-		public static final MapCodec<TestRightClickCropBlock> CODEC = simpleCodec(TestRightClickCropBlock::new);
 
 		public TestRightClickCropBlock(BlockBehaviour.Properties properties) {
 			super(properties);
 		}
 
-		@Override
-		public MapCodec<TestRightClickCropBlock> codec() {
-			return CODEC;
-		}
 
 		@Override
 		protected ItemLike getBaseSeedId() {

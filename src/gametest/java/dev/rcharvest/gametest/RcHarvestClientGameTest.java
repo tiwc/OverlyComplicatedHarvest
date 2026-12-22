@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +32,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * End-to-end tests that join a real singleplayer world and use real mouse/key input.
@@ -48,7 +48,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
-			singleplayer.getClientWorld().waitForChunksDownload();
+			singleplayer.getConnection().waitForChunksDownload();
 			testWheatReplantAndSlotRestore(context, singleplayer);
 			testSeedPreferenceOrder(context, singleplayer);
 			testFortuneToolPriority(context, singleplayer);
@@ -80,7 +80,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		assertNoPending(context);
 
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == 0;
@@ -113,7 +113,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 
 		// Selected slot has no seeds, so the offhand should be used before other hotbar slots.
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == 0;
@@ -134,7 +134,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == 0;
@@ -171,7 +171,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		// Stone is selected; the Fortune III hoe in slot 5 is the best hotbar tool and
 		// replaces the stone only for the break, then the original slot comes back.
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(COCOA_POS);
 			return state.is(Blocks.COCOA) && state.getValue(CocoaBlock.AGE) == 0;
@@ -192,7 +192,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		context.waitTicks(3);
 		selectSlot(context, sp, 5);
 		aimAt(context, sp, COCOA_POS, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(COCOA_POS);
 			return state.is(Blocks.COCOA) && state.getValue(CocoaBlock.AGE) == 0;
@@ -211,7 +211,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		context.waitTicks(3);
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, COCOA_POS, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(COCOA_POS);
 			return state.is(Blocks.COCOA) && state.getValue(CocoaBlock.AGE) == 0;
@@ -240,7 +240,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		context.waitTicks(3);
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(RcHarvestGameTestMod.rightClickBush)
@@ -262,7 +262,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 5 rcharvest-gametest:right_click_crop[age=7]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(RcHarvestGameTestMod.rightClickCrop) && state.getValue(CropBlock.AGE) == 0;
@@ -292,7 +292,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		// Sneaking bypasses the mod and leaves vanilla behaviour in charge.
 		context.getInput().holdShift();
 		context.waitTick();
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(5);
 		context.getInput().releaseShift();
 		context.waitTick();
@@ -303,25 +303,25 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		assertNoPending(context);
 
 		// The toggle key disables and re-enables the mod.
-		context.getInput().pressKey(GLFW.GLFW_KEY_G);
+		context.getInput().pressKey(InputConstants.KEY_G);
 		context.waitTick();
 		check(!configEnabled(context), "Pressing G should disable harvesting");
 
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(5);
 		settle(context, sp);
 		assertBlockAge(sp, CROP, Blocks.WHEAT, CropBlock.AGE, 7, "Disabled mod should not harvest");
 		checkItem(serverItem(sp, HOTBAR_SEED), Items.WHEAT_SEEDS, 5, "Disabled mod should not consume seeds");
 
-		context.getInput().pressKey(GLFW.GLFW_KEY_G);
+		context.getInput().pressKey(InputConstants.KEY_G);
 		context.waitTick();
 		check(configEnabled(context), "Pressing G again should re-enable harvesting");
 
 		// Spectators cannot harvest.
 		server.runCommand("gamemode spectator @a");
 		context.waitTicks(3);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(5);
 		settle(context, sp);
 		assertBlockAge(sp, CROP, Blocks.WHEAT, CropBlock.AGE, 7, "Spectator should not harvest");
@@ -331,7 +331,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("gamemode adventure @a");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(5);
 		settle(context, sp);
 		assertBlockAge(sp, CROP, Blocks.WHEAT, CropBlock.AGE, 7, "Adventure restriction should prevent harvesting");
@@ -341,7 +341,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("gamemode survival @a");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == 0;
@@ -366,7 +366,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		aimAt(context, sp, COCOA_POS, 5.5, -60.0, 8.5);
 		assertNoPending(context);
 
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(COCOA_POS);
 			return state.is(Blocks.COCOA) && state.getValue(CocoaBlock.AGE) == 0;
@@ -395,13 +395,13 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, COCOA_POS, 5.5, -60.0, 8.5);
 
-		context.getInput().holdMouse(1);
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(COCOA_POS);
 			return state.is(Blocks.COCOA) && state.getValue(CocoaBlock.AGE) == 0;
 		}, 100);
 		context.waitTicks(2);
-		context.getInput().releaseMouse(1);
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		settle(context, sp);
 
 		BlockState cocoa = serverState(sp, COCOA_POS);
@@ -427,7 +427,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		assertNoPending(context);
 
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.NETHER_WART) && state.getValue(NetherWartBlock.AGE) == 0;
@@ -455,7 +455,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		aimAt(context, sp, PITCHER_UPPER, 5.5, -60.0, 8.5);
 		assertNoPending(context);
 
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState lower = client.level.getBlockState(CROP);
 			return lower.is(Blocks.PITCHER_CROP)
@@ -487,7 +487,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		assertNoPending(context);
 
 		// Without torchflower seeds the flower must not be broken.
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(5);
 		settle(context, sp);
 		check(serverState(sp, CROP).is(Blocks.TORCHFLOWER), "Torchflower without seeds should be left untouched");
@@ -498,7 +498,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.TORCHFLOWER_CROP) && state.getValue(TorchflowerCropBlock.AGE) == 0;
@@ -527,7 +527,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		// No seeds in the inventory: the mod breaks the crop, waits for the carrot drops
 		// to be picked up and then replants from the freshly picked up carrots.
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.CARROTS) && state.getValue(CropBlock.AGE) == 0;
@@ -554,7 +554,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		assertNoPending(context);
 
 		// A non-CropBlock modded bush with an age property and a self-placing seed item.
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(RcHarvestGameTestMod.testBush)
@@ -575,7 +575,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_crop[age=7]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(RcHarvestGameTestMod.testCrop) && state.getValue(CropBlock.AGE) == 0;
@@ -596,7 +596,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -59 5 rcharvest-gametest:test_double_crop[half=upper,age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, PITCHER_UPPER, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState lower = client.level.getBlockState(CROP);
 			BlockState upper = client.level.getBlockState(PITCHER_UPPER);
@@ -628,7 +628,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 5 rcharvest-gametest:unreplantable_bush[age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(8);
 		settle(context, sp);
 
@@ -649,7 +649,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 5 minecraft:sweet_berry_bush[age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.SWEET_BERRY_BUSH) && state.getValue(SweetBerryBushBlock.AGE) == 1;
@@ -680,7 +680,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		assertNoPending(context);
 
 		// The first click is forwarded as a probe and the server-side harvest mod answers it.
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == 0;
@@ -701,7 +701,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 5 minecraft:wheat[age=7]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == 0;
@@ -718,7 +718,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_bush[age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
-		context.getInput().pressMouse(1);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
 			return state.is(RcHarvestGameTestMod.testBush)

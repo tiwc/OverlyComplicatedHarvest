@@ -4,14 +4,13 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.rcharvest.client.harvest.HarvestController;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 
 public final class RcHarvestClient implements ClientModInitializer {
 	private static KeyMapping toggleKey;
@@ -21,10 +20,10 @@ public final class RcHarvestClient implements ClientModInitializer {
 		RcHarvestConfig.load();
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("rcharvest", "main"));
-		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+		toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.rcharvest.toggle",
-				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_G,
+				InputConstants.Type.KEYBOARD,
+				InputConstants.KEY_G,
 				category
 		));
 
@@ -48,7 +47,7 @@ public final class RcHarvestClient implements ClientModInitializer {
 
 		Component message = Component.translatable(enabled ? "rcharvest.toggle.enabled" : "rcharvest.toggle.disabled")
 				.withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED);
-		client.player.displayClientMessage(message, true);
+		client.player.sendOverlayMessage(message);
 	}
 
 	public static KeyMapping toggleKey() {

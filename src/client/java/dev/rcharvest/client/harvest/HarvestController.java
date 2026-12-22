@@ -27,6 +27,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -307,7 +308,7 @@ public final class HarvestController {
 			return false;
 		}
 
-		player.swing(hand);
+		swing(player, hand);
 
 		if (instant) {
 			if (trackReplant && sequence >= 0) {
@@ -683,7 +684,11 @@ public final class HarvestController {
 			minecraft.getConnection().send(new ServerboundUseItemOnPacket(hand, probeHit, sequence));
 		}
 
-		player.swing(hand);
+		swing(player, hand);
+	}
+
+	private static void swing(LocalPlayer player, InteractionHand hand) {
+		player.swing(hand, SwingAnimation.DEFAULT, false);
 	}
 
 	private static int probeTimeoutTicks(Minecraft minecraft) {
@@ -911,9 +916,9 @@ public final class HarvestController {
 			internalUse = true;
 			result = gameMode.useItemOn(player, hand, hitResult);
 			if (result instanceof InteractionResult.Success) {
-				// Swing before restoring the hotbar slot, matching the packet order of
-				// a vanilla right-click followed by a quick slot switch back.
-				player.swing(hand);
+				// Swing before restoring the hotbar slot, matching the order of a
+				// vanilla right-click followed by a quick slot switch back.
+				swing(player, hand);
 				planted = true;
 			}
 		} finally {
