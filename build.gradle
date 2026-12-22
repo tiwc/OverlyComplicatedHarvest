@@ -65,6 +65,18 @@ jar {
 	}
 }
 
+tasks.register('distJar', Copy) {
+	group = 'build'
+	description = 'Copies the remapped mod jar into dist/.'
+	dependsOn tasks.named('remapJar')
+	from(tasks.named('remapJar'))
+	into(layout.projectDirectory.dir('dist'))
+}
+
+tasks.named('build') {
+	finalizedBy tasks.named('distJar')
+}
+
 publishing {
 	publications {
 		create("mavenJava", MavenPublication) {
