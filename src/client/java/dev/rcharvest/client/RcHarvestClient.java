@@ -10,22 +10,20 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 
 public final class RcHarvestClient implements ClientModInitializer {
+	private static final String KEY_CATEGORY = "key.categories.rcharvest";
 	private static KeyMapping toggleKey;
 
 	@Override
 	public void onInitializeClient() {
 		RcHarvestConfig.load();
 
-		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("rcharvest", "main"));
 		toggleKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 				"key.rcharvest.toggle",
 				InputConstants.Type.KEYSYM,
-				GLFW.GLFW_KEY_G,
-				category
+				InputConstants.KEY_G,
+				KEY_CATEGORY
 		));
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {

@@ -1,12 +1,8 @@
 package dev.rcharvest.client.harvest;
 
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.Holder;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 
@@ -26,17 +22,14 @@ public final class FortuneTools {
 	 * the item in {@code currentSlot}, or {@code -1} when the selected item should be
 	 * used as-is. Tools that would break on the next use are skipped.
 	 */
-	public static int findBetterSlot(ClientLevel level, LocalPlayer player, int currentSlot) {
-		if (player.hasInfiniteMaterials()) {
+	public static int findBetterSlot(LocalPlayer player, int currentSlot) {
+		if (player.getAbilities().instabuild) {
 			return -1;
 		}
 
-		Holder<Enchantment> fortune = level.registryAccess()
-				.lookupOrThrow(Registries.ENCHANTMENT)
-				.getOrThrow(Enchantments.FORTUNE);
 		Inventory inventory = player.getInventory();
 		int bestSlot = -1;
-		int bestLevel = fortuneLevel(fortune, inventory.getItem(currentSlot));
+		int bestLevel = fortuneLevel(inventory.getItem(currentSlot));
 
 		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
 			if (slot == currentSlot) {
@@ -48,7 +41,7 @@ public final class FortuneTools {
 				continue;
 			}
 
-			int enchantmentLevel = fortuneLevel(fortune, stack);
+			int enchantmentLevel = fortuneLevel(stack);
 			if (enchantmentLevel <= bestLevel) {
 				continue;
 			}
@@ -65,11 +58,11 @@ public final class FortuneTools {
 		return bestSlot;
 	}
 
-	private static int fortuneLevel(Holder<Enchantment> fortune, ItemStack stack) {
+	private static int fortuneLevel(ItemStack stack) {
 		if (stack.isEmpty()) {
 			return 0;
 		}
 
-		return EnchantmentHelper.getItemEnchantmentLevel(fortune, stack);
+		return EnchantmentHelper.getItemEnchantmentLevel(Enchantments.BLOCK_FORTUNE, stack);
 	}
 }
