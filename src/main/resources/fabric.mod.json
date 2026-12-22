@@ -3,7 +3,7 @@
 	"id": "rcharvest",
 	"version": "${version}",
 	"name": "Right Click Harvest",
-	"description": "Right-click a mature crop to harvest and replant it in one motion. Purely client-side.",
+	"description": "Beta. Right-click a mature crop to harvest and replant it in one motion. Purely client-side; check server rules before use.",
 	"authors": [
 		"Right Click Harvest contributors"
 	],
