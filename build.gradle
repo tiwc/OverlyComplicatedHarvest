@@ -6,7 +6,18 @@ plugins {
 version = project.version
 group = project.group
 
+base {
+	archivesName = 'och'
+}
+
 repositories {
+	maven {
+		name = 'Modrinth'
+		url = 'https://api.modrinth.com/maven'
+		content {
+			includeGroup 'maven.modrinth'
+		}
+	}
 }
 
 loom {
@@ -33,6 +44,8 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Modded-environment integration tests. Runtime only; never shipped or required.
+	localRuntime "maven.modrinth:farmers-delight-refabricated:26.4-3.6.32"
 }
 
 processResources {
@@ -56,7 +69,7 @@ java {
 }
 
 jar {
-	def projectName = project.name
+	def projectName = base.archivesName.get()
 	inputs.property "projectName", projectName
 
 	from("LICENSE") {

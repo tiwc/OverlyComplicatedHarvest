@@ -15,7 +15,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
  *
  * <p>The server decides drops from the item held when the block is destroyed, so the
  * tool only needs to be selected for the break. The previously selected slot is restored
- * before the seed is used, so the player's hotbar never visibly changes.</p>
+ * later, so the player's hotbar ends up unchanged.</p>
  */
 public final class FortuneTools {
 	private FortuneTools() {
@@ -24,9 +24,15 @@ public final class FortuneTools {
 	/**
 	 * Returns the hotbar slot of the best Fortune tool when it is strictly better than
 	 * the item in {@code currentSlot}, or {@code -1} when the selected item should be
-	 * used as-is. Tools that would break on the next use are skipped.
+	 * used as-is. Tools that would break on the next use are skipped unless protection is
+	 * disabled in the config.
 	 */
-	public static int findBetterSlot(ClientLevel level, LocalPlayer player, int currentSlot) {
+	public static int findBetterSlot(
+			ClientLevel level,
+			LocalPlayer player,
+			int currentSlot,
+			boolean protectNearlyBrokenTools
+	) {
 		if (player.hasInfiniteMaterials()) {
 			return -1;
 		}
@@ -53,7 +59,9 @@ public final class FortuneTools {
 				continue;
 			}
 
-			if (stack.isDamageableItem() && stack.getDamageValue() >= stack.getMaxDamage() - 1) {
+			if (protectNearlyBrokenTools
+					&& stack.isDamageableItem()
+					&& stack.getDamageValue() >= stack.getMaxDamage() - 1) {
 				// Do not sacrifice a nearly broken tool for one harvest.
 				continue;
 			}
