@@ -1,31 +1,26 @@
 plugins {
 	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
-	id 'maven-publish'
 }
 
 version = project.version
 group = project.group
 
+base {
+	archivesName = 'rcharvest'
+}
+
 repositories {
+	mavenCentral()
 }
 
-loom {
-	splitEnvironmentSourceSets()
-
-	mods {
-		"rcharvest" {
-			sourceSet sourceSets.main
-			sourceSet sourceSets.client
+sourceSets {
+	main {
+		java {
+			srcDir 'src/client/java'
 		}
-	}
-}
-
-fabricApi {
-	configureTests {
-		createSourceSet = true
-		modId = 'rcharvest-gametest'
-		enableGameTests = false
-		enableClientGameTests = true
+		resources {
+			srcDir 'src/client/resources'
+		}
 	}
 }
 
@@ -37,40 +32,39 @@ dependencies {
 }
 
 processResources {
-	def version = project.version
-	inputs.property "version", version
+	def modVersion = project.version
+	inputs.property 'version', modVersion
 
-	filesMatching("fabric.mod.json") {
-		expand "version": version
+	filesMatching('fabric.mod.json') {
+		expand 'version': modVersion
 	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
-	it.options.encoding = "UTF-8"
+	it.options.release = 8
+	it.options.encoding = 'UTF-8'
 }
 
 java {
 	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	sourceCompatibility = JavaVersion.VERSION_1_8
+	targetCompatibility = JavaVersion.VERSION_1_8
 }
 
 jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
-
-	from("LICENSE") {
-		rename { "${it}_$projectName" }
+	from('LICENSE') {
+		rename { "${it}_rcharvest" }
 	}
 }
 
-publishing {
-	publications {
-		create("mavenJava", MavenPublication) {
-			from components.java
-		}
-	}
-	repositories {
-	}
+tasks.register('distJar', Copy) {
+	group = 'build'
+	description = 'Copies the remapped mod jar into dist/.'
+	dependsOn tasks.named('remapJar')
+	from(tasks.named('remapJar'))
+	into(layout.projectDirectory.dir('dist'))
+}
+
+tasks.named('build') {
+	finalizedBy tasks.named('distJar')
 }

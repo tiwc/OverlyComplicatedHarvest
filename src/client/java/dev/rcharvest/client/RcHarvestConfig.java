@@ -6,21 +6,24 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Small JSON config. It deliberately lives outside of the game's options file so that
  * changing Minecraft versions can never wipe it.
+ *
+ * <p>Uses {@code java.util.logging} instead of SLF4J because vanilla 1.16 does not put
+ * an SLF4J implementation on the classpath.</p>
  */
 public final class RcHarvestConfig {
-	private static final Logger LOGGER = LoggerFactory.getLogger("rcharvest/config");
+	private static final Logger LOGGER = Logger.getLogger("rcharvest/config");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("rcharvest.json");
 
@@ -40,6 +43,7 @@ public final class RcHarvestConfig {
 		return instance;
 	}
 
+	@SuppressWarnings("deprecation")
 	public static void load() {
 		if (!Files.exists(PATH)) {
 			save();
@@ -47,7 +51,7 @@ public final class RcHarvestConfig {
 		}
 
 		try (Reader reader = Files.newBufferedReader(PATH)) {
-			JsonElement parsed = JsonParser.parseReader(reader);
+			JsonElement parsed = new JsonParser().parse(reader);
 			if (parsed != null && parsed.isJsonObject()) {
 				JsonObject json = parsed.getAsJsonObject();
 				// Start from fresh defaults so fields added in later versions keep their
@@ -63,7 +67,7 @@ public final class RcHarvestConfig {
 				instance = loaded;
 			}
 		} catch (Exception exception) {
-			LOGGER.warn("Could not read {}; using defaults", PATH, exception);
+			LOGGER.log(Level.WARNING, "Could not read " + PATH + "; using defaults", exception);
 		}
 
 		instance.dropWaitTicks = Math.max(10, Math.min(200, instance.dropWaitTicks));
@@ -94,7 +98,7 @@ public final class RcHarvestConfig {
 				GSON.toJson(instance, writer);
 			}
 		} catch (IOException exception) {
-			LOGGER.warn("Could not write {}", PATH, exception);
+			LOGGER.log(Level.WARNING, "Could not write " + PATH, exception);
 		}
 	}
 

@@ -4,7 +4,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A seed that can be used without opening an inventory.
@@ -13,21 +12,37 @@ import org.jspecify.annotations.Nullable;
  * then the rest of the hotbar. Using the offhand when possible avoids changing the
  * selected slot at all, which is both faster and less visible.</p>
  */
-public record SeedSource(InteractionHand hand, int hotbarSlot) {
-	public static @Nullable SeedSource find(LocalPlayer player, Item seed) {
-		Inventory inventory = player.getInventory();
-		int selected = inventory.getSelectedSlot();
+public final class SeedSource {
+	private final InteractionHand hand;
+	private final int hotbarSlot;
 
-		if (inventory.getItem(selected).is(seed)) {
+	public SeedSource(InteractionHand hand, int hotbarSlot) {
+		this.hand = hand;
+		this.hotbarSlot = hotbarSlot;
+	}
+
+	public InteractionHand hand() {
+		return hand;
+	}
+
+	public int hotbarSlot() {
+		return hotbarSlot;
+	}
+
+	public static SeedSource find(LocalPlayer player, Item seed) {
+		Inventory inventory = player.inventory;
+		int selected = inventory.selected;
+
+		if (inventory.getItem(selected).getItem() == seed) {
 			return new SeedSource(InteractionHand.MAIN_HAND, selected);
 		}
 
-		if (player.getOffhandItem().is(seed)) {
+		if (player.getOffhandItem().getItem() == seed) {
 			return new SeedSource(InteractionHand.OFF_HAND, -1);
 		}
 
 		for (int slot = 0; slot < Inventory.getSelectionSize(); slot++) {
-			if (slot != selected && inventory.getItem(slot).is(seed)) {
+			if (slot != selected && inventory.getItem(slot).getItem() == seed) {
 				return new SeedSource(InteractionHand.MAIN_HAND, slot);
 			}
 		}
