@@ -1,4 +1,4 @@
-package dev.rcharvest.client.harvest;
+package dev.och.client.harvest;
 
 import java.util.Collections;
 import net.minecraft.core.BlockPos;

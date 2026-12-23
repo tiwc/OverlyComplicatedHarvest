@@ -1,10 +1,10 @@
-package dev.rcharvest.client.harvest;
+package dev.och.client.harvest;
 
-import dev.rcharvest.client.RcHarvestConfig;
-import dev.rcharvest.client.RcHarvestConfig.Mode;
-import dev.rcharvest.client.mixin.ClientLevelAccessor;
-import dev.rcharvest.client.mixin.MinecraftAccessor;
-import dev.rcharvest.client.mixin.MultiPlayerGameModeAccessor;
+import dev.och.client.OchConfig;
+import dev.och.client.OchConfig.Mode;
+import dev.och.client.mixin.ClientLevelAccessor;
+import dev.och.client.mixin.MinecraftAccessor;
+import dev.och.client.mixin.MultiPlayerGameModeAccessor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -224,7 +224,7 @@ public final class HarvestController {
 		syncLevel(minecraft.level);
 		refreshServerHarvestDetection(minecraft.level);
 
-		RcHarvestConfig config = RcHarvestConfig.get();
+		OchConfig config = OchConfig.get();
 		if (player.isHandsBusy()) {
 			return false;
 		}
@@ -336,7 +336,7 @@ public final class HarvestController {
 			return false;
 		}
 
-		RcHarvestConfig config = RcHarvestConfig.get();
+		OchConfig config = OchConfig.get();
 		if (!config.enabled) {
 			return false;
 		}
@@ -584,7 +584,7 @@ public final class HarvestController {
 		return enqueueHarvest(minecraft, gameMode, player, target, brokenState, breakFace);
 	}
 
-	private static boolean prepareJob(Minecraft minecraft, HarvestJob job, RcHarvestConfig config) {
+	private static boolean prepareJob(Minecraft minecraft, HarvestJob job, OchConfig config) {
 		ClientLevel level = minecraft.level;
 		LocalPlayer player = minecraft.player;
 		if (level == null || player == null || minecraft.gameMode == null) {
@@ -640,7 +640,7 @@ public final class HarvestController {
 			return;
 		}
 
-		RcHarvestConfig config = RcHarvestConfig.get();
+		OchConfig config = OchConfig.get();
 		long now = tickCounter;
 
 		if (!PROBES.isEmpty()) {
@@ -673,11 +673,11 @@ public final class HarvestController {
 			// cannot leak a stray vanilla use/placement. Explicit rapid clicks still reach the
 			// early click handler and are queued or swallowed.
 			MinecraftAccessor minecraftAccessor = (MinecraftAccessor) minecraft;
-			minecraftAccessor.rcharvest$setRightClickDelay(Math.max(minecraftAccessor.rcharvest$getRightClickDelay(), 4));
+			minecraftAccessor.och$setRightClickDelay(Math.max(minecraftAccessor.och$getRightClickDelay(), 4));
 		}
 	}
 
-	private static void tickJob(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void tickJob(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		if (minecraft.player != null) {
 			syncPlayerSlotChoice(minecraft.player, job);
 		}
@@ -704,7 +704,7 @@ public final class HarvestController {
 		}
 	}
 
-	private static void runStart(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void runStart(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		MultiPlayerGameMode gameMode = minecraft.gameMode;
 		ClientLevel level = minecraft.level;
@@ -741,7 +741,7 @@ public final class HarvestController {
 		// If the player picked a different hotbar slot just before clicking, let the
 		// carried-slot packet go out on its own tick before the break starts.
 		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
-		if (selectedSlot != accessor.rcharvest$getCarriedIndex()) {
+		if (selectedSlot != accessor.och$getCarriedIndex()) {
 			ensureCarried(gameMode);
 			recordAction("sync_slot", job.target.cropPos(), selectedSlot);
 			job.step = Step.BREAK;
@@ -753,7 +753,7 @@ public final class HarvestController {
 		runBreak(minecraft, job, config, now);
 	}
 
-	private static void runBreak(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void runBreak(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		MultiPlayerGameMode gameMode = minecraft.gameMode;
 		ClientLevel level = minecraft.level;
@@ -768,7 +768,7 @@ public final class HarvestController {
 		// scrolled while this job was waiting, sync the carried slot first.
 		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
 		int selectedSlot = player.getInventory().selected;
-		if (selectedSlot != accessor.rcharvest$getCarriedIndex()) {
+		if (selectedSlot != accessor.och$getCarriedIndex()) {
 			ensureCarried(gameMode);
 			recordAction("sync_slot", cropPos, selectedSlot);
 			job.nextActionTick = nextDelay(config);
@@ -779,14 +779,14 @@ public final class HarvestController {
 			if (player.blockActionRestricted(level, cropPos, gameMode.getPlayerMode())
 					|| !withinReach(player, cropPos)
 					|| !level.getWorldBorder().isWithinBounds(cropPos)) {
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 				return;
 			}
 
 			int sequence = nextPredictionSequence(level);
 			if (!sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
 					cropPos, job.breakFace, sequence)) {
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 				return;
 			}
 
@@ -851,7 +851,7 @@ public final class HarvestController {
 		}
 	}
 
-	private static void tickMining(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void tickMining(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		MultiPlayerGameMode gameMode = minecraft.gameMode;
 		ClientLevel level = minecraft.level;
@@ -866,10 +866,10 @@ public final class HarvestController {
 			if (job.desync) {
 				sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
 						cropPos, Direction.DOWN, nextPredictionSequence(level));
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 			} else {
 				MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
-				if (gameMode.isDestroying() && cropPos.equals(accessor.rcharvest$getDestroyBlockPos())) {
+				if (gameMode.isDestroying() && cropPos.equals(accessor.och$getDestroyBlockPos())) {
 					gameMode.stopDestroyBlock();
 				}
 				job.failed = true;
@@ -883,7 +883,7 @@ public final class HarvestController {
 					|| !level.getWorldBorder().isWithinBounds(cropPos)) {
 				sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
 						cropPos, Direction.DOWN, nextPredictionSequence(level));
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 				return;
 			}
 
@@ -893,7 +893,7 @@ public final class HarvestController {
 				int sequence = nextPredictionSequence(level);
 				if (!sendPlayerAction(minecraft, ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK,
 						cropPos, job.breakFace, sequence)) {
-					rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+					rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 					return;
 				}
 
@@ -913,7 +913,7 @@ public final class HarvestController {
 		}
 
 		MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
-		if (!gameMode.isDestroying() || !cropPos.equals(accessor.rcharvest$getDestroyBlockPos())) {
+		if (!gameMode.isDestroying() || !cropPos.equals(accessor.och$getDestroyBlockPos())) {
 			if (level.getBlockState(cropPos).isAir()) {
 				int sequence = capturedSequence >= 0 ? capturedSequence : job.breakStartSequence;
 				job.breakSequence = sequence;
@@ -961,7 +961,7 @@ public final class HarvestController {
 		}
 	}
 
-	private static void tickWaitBreak(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void tickWaitBreak(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		ClientLevel level = minecraft.level;
 		if (player == null || level == null) {
@@ -971,7 +971,7 @@ public final class HarvestController {
 
 		if (now > job.deadlineTick) {
 			if (job.desync) {
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 			} else {
 				job.failed = true;
 				goRestoreOrFinish(minecraft, job, config, now);
@@ -1020,7 +1020,7 @@ public final class HarvestController {
 		if (acked) {
 			if (updateSeen && serverState != null && !serverState.isAir()) {
 				// The server sent back a non-air state after processing the break: rejected.
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 				return;
 			}
 
@@ -1035,11 +1035,11 @@ public final class HarvestController {
 
 			// Instant break acknowledged without an air update, or rejected with a state
 			// update: either way the server did not remove the crop.
-			rollbackDesync(minecraft, job, config, now, "rcharvest.message.break_failed");
+			rollbackDesync(minecraft, job, config, now, "och.message.break_failed");
 		}
 	}
 
-	private static void onBreakAccepted(HarvestJob job, RcHarvestConfig config, long now) {
+	private static void onBreakAccepted(HarvestJob job, OchConfig config, long now) {
 		job.breakAccepted = true;
 		job.delayedBreakWait = false;
 		job.deadlineTick = 0;
@@ -1058,7 +1058,7 @@ public final class HarvestController {
 		job.nextActionTick = nextDelay(config);
 	}
 
-	private static void runChooseSeed(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void runChooseSeed(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		MultiPlayerGameMode gameMode = minecraft.gameMode;
 		ClientLevel level = minecraft.level;
@@ -1133,7 +1133,7 @@ public final class HarvestController {
 			int sequence = nextPredictionSequence(level);
 			ensureCarried(gameMode);
 			if (minecraft.getConnection() == null) {
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.replant_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.replant_failed");
 				return;
 			}
 
@@ -1203,7 +1203,7 @@ public final class HarvestController {
 		return sequence;
 	}
 
-	private static void tickWaitDrops(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void tickWaitDrops(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		ClientLevel level = minecraft.level;
 		if (player == null || level == null) {
@@ -1239,7 +1239,7 @@ public final class HarvestController {
 		}
 	}
 
-	private static void tickWaitReplant(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void tickWaitReplant(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		ClientLevel level = minecraft.level;
 		if (player == null || level == null) {
@@ -1249,7 +1249,7 @@ public final class HarvestController {
 
 		if (now > job.deadlineTick) {
 			if (job.desync) {
-				rollbackDesync(minecraft, job, config, now, "rcharvest.message.replant_failed");
+				rollbackDesync(minecraft, job, config, now, "och.message.replant_failed");
 			} else {
 				job.failed = true;
 				goRestoreOrFinish(minecraft, job, config, now);
@@ -1279,7 +1279,7 @@ public final class HarvestController {
 			finalizeDesync(job);
 			afterReplantSuccess(minecraft, job, config, now);
 		} else {
-			rollbackDesync(minecraft, job, config, now, "rcharvest.message.replant_failed");
+			rollbackDesync(minecraft, job, config, now, "och.message.replant_failed");
 		}
 	}
 
@@ -1356,7 +1356,7 @@ public final class HarvestController {
 		applyAuthoritativeState(job, forceAirFallback || job.breakAccepted);
 	}
 
-	private static void reconcileDesyncNoReplant(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void reconcileDesyncNoReplant(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		applyAuthoritativeState(job, job.breakAccepted);
 		job.failed = true;
 		goRestoreOrFinish(minecraft, job, config, now);
@@ -1365,7 +1365,7 @@ public final class HarvestController {
 	private static void rollbackDesync(
 			Minecraft minecraft,
 			HarvestJob job,
-			RcHarvestConfig config,
+			OchConfig config,
 			long now,
 			String messageKey
 	) {
@@ -1382,7 +1382,7 @@ public final class HarvestController {
 		goRestoreOrFinish(minecraft, job, config, now);
 	}
 
-	private static void afterReplantSuccess(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void afterReplantSuccess(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		if (needsSlotRestore(minecraft, job)) {
 			job.step = Step.RESTORE_SLOT;
 			job.nextActionTick = nextDelay(config);
@@ -1391,7 +1391,7 @@ public final class HarvestController {
 		}
 	}
 
-	private static void goRestoreOrFinish(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void goRestoreOrFinish(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		if (needsSlotRestore(minecraft, job)) {
 			job.step = Step.RESTORE_SLOT;
 			job.nextActionTick = nextDelay(config);
@@ -1422,7 +1422,7 @@ public final class HarvestController {
 		return minecraft.player != null && shouldRestoreSlot(minecraft.player, job);
 	}
 
-	private static void runRestoreSlot(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void runRestoreSlot(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		LocalPlayer player = minecraft.player;
 		MultiPlayerGameMode gameMode = minecraft.gameMode;
 		if (player != null && gameMode != null && shouldRestoreSlot(player, job)) {
@@ -1434,7 +1434,7 @@ public final class HarvestController {
 		finishJob(minecraft, job, config, now);
 	}
 
-	private static void finishJob(Minecraft minecraft, HarvestJob job, RcHarvestConfig config, long now) {
+	private static void finishJob(Minecraft minecraft, HarvestJob job, OchConfig config, long now) {
 		if (job.desync && job.masking) {
 			// Safety net: never leave a masked position behind if a job ends unexpectedly.
 			applyAuthoritativeState(job, job.breakAccepted);
@@ -1448,7 +1448,7 @@ public final class HarvestController {
 		nextJobStartTick = nextDelay(config);
 	}
 
-	private static long nextDelay(RcHarvestConfig config) {
+	private static long nextDelay(OchConfig config) {
 		int interval = Math.max(1, Math.min(10, config.actionIntervalTicks));
 		int jitter = Math.max(0, Math.min(5, config.timingJitterTicks));
 		int extra = jitter > 0 ? RANDOM.nextInt(jitter + 1) : 0;
@@ -1456,7 +1456,7 @@ public final class HarvestController {
 	}
 
 	private static void ensureCarried(MultiPlayerGameMode gameMode) {
-		((MultiPlayerGameModeAccessor) gameMode).rcharvest$ensureHasSentCarriedItem();
+		((MultiPlayerGameModeAccessor) gameMode).och$ensureHasSentCarriedItem();
 	}
 
 	private static boolean sendPlayerAction(
@@ -1475,7 +1475,7 @@ public final class HarvestController {
 	}
 
 	private static int nextPredictionSequence(ClientLevel level) {
-		BlockStatePredictionHandler handler = ((ClientLevelAccessor) level).rcharvest$getBlockStatePredictionHandler();
+		BlockStatePredictionHandler handler = ((ClientLevelAccessor) level).och$getBlockStatePredictionHandler();
 		try (BlockStatePredictionHandler predicting = handler.startPredicting()) {
 			return predicting.currentSequence();
 		}
@@ -1489,7 +1489,7 @@ public final class HarvestController {
 		return job.serverUpdateCounts.getOrDefault(pos, 0);
 	}
 
-	private static void processProbes(Minecraft minecraft, RcHarvestConfig config, long now) {
+	private static void processProbes(Minecraft minecraft, OchConfig config, long now) {
 		if (!config.deferToServerHarvestMods) {
 			PROBES.clear();
 			return;
@@ -1574,7 +1574,7 @@ public final class HarvestController {
 	 * spending a probe click or depending on the held item passing its config checks.
 	 */
 	private static void refreshServerHarvestDetection(ClientLevel level) {
-		if (serverHarvestPresent || !RcHarvestConfig.get().deferToServerHarvestMods) {
+		if (serverHarvestPresent || !OchConfig.get().deferToServerHarvestMods) {
 			return;
 		}
 
@@ -1679,7 +1679,7 @@ public final class HarvestController {
 	 * reveals a server-side instance even when it refused the probe harvest.
 	 */
 	public static void onSystemMessage(Component message) {
-		if (serverHarvestPresent || !RcHarvestConfig.get().deferToServerHarvestMods) {
+		if (serverHarvestPresent || !OchConfig.get().deferToServerHarvestMods) {
 			return;
 		}
 
@@ -1870,7 +1870,7 @@ public final class HarvestController {
 			MultiPlayerGameModeAccessor accessor = (MultiPlayerGameModeAccessor) gameMode;
 			for (HarvestJob job : jobs) {
 				if (!job.desync && job.step == Step.MINING
-						&& job.target.cropPos().equals(accessor.rcharvest$getDestroyBlockPos())) {
+						&& job.target.cropPos().equals(accessor.och$getDestroyBlockPos())) {
 					gameMode.stopDestroyBlock();
 					break;
 				}

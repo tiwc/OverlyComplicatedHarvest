@@ -1,4 +1,4 @@
-package dev.rcharvest.client.mixin;
+package dev.och.client.mixin;
 
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.core.BlockPos;
@@ -9,11 +9,11 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(MultiPlayerGameMode.class)
 public interface MultiPlayerGameModeAccessor {
 	@Invoker("ensureHasSentCarriedItem")
-	void rcharvest$ensureHasSentCarriedItem();
+	void och$ensureHasSentCarriedItem();
 
 	@Accessor("destroyBlockPos")
-	BlockPos rcharvest$getDestroyBlockPos();
+	BlockPos och$getDestroyBlockPos();
 
 	@Accessor("carriedIndex")
-	int rcharvest$getCarriedIndex();
+	int och$getCarriedIndex();
 }

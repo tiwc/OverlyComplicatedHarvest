@@ -1,6 +1,6 @@
-package dev.rcharvest.client.mixin;
+package dev.och.client.mixin;
 
-import dev.rcharvest.client.harvest.HarvestController;
+import dev.och.client.harvest.HarvestController;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,7 +15,7 @@ public abstract class MinecraftMixin {
 	 * vanilla from cancelling the destroy loop this mod is driving for slower crops.
 	 */
 	@Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
-	private void rcharvest$continueAttack(boolean attacking, CallbackInfo ci) {
+	private void och$continueAttack(boolean attacking, CallbackInfo ci) {
 		if (HarvestController.isMining()) {
 			ci.cancel();
 		}
@@ -27,11 +27,11 @@ public abstract class MinecraftMixin {
 	 * be queued instead of leaking through as vanilla item placement.
 	 */
 	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
-	private void rcharvest$startUseItem(CallbackInfo ci) {
+	private void och$startUseItem(CallbackInfo ci) {
 		Minecraft minecraft = (Minecraft) (Object) this;
 		if (minecraft.hitResult instanceof net.minecraft.world.phys.BlockHitResult hitResult
 				&& HarvestController.tryHarvestFromClick(minecraft, hitResult)) {
-			((MinecraftAccessor) minecraft).rcharvest$setRightClickDelay(4);
+			((MinecraftAccessor) minecraft).och$setRightClickDelay(4);
 			ci.cancel();
 		}
 	}
