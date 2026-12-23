@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"id": "rcharvest",
+	"id": "och",
 	"version": "${version}",
 	"name": "Overly Complicated Harvest",
 	"description": "Beta. Right-click a mature crop to harvest and replant it with one click. Client-side, vanilla packets only, works on servers without installing anything server-side.",
@@ -8,16 +8,16 @@
 		"OCH contributors"
 	],
 	"license": "MIT",
-	"icon": "assets/rcharvest/icon.png",
+	"icon": "assets/och/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"dev.rcharvest.client.RcHarvestClient"
+			"dev.och.client.OchClient"
 		]
 	},
 	"mixins": [
 		{
-			"config": "rcharvest.client.mixins.json",
+			"config": "och.client.mixins.json",
 			"environment": "client"
 		}
 	],

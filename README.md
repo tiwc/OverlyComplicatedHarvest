@@ -1,8 +1,8 @@
 # Overly Complicated Harvest (OCH)
 
-**Status: Beta (`1.2.0-beta.1`)** — [Download the latest beta release](https://github.com/tiwc/rcharvest/releases)
+**Status: Beta (`1.2.0-beta.2`)** — [Download the latest beta release](https://github.com/tiwc/rcharvest/releases)
 
-Overly Complicated Harvest (OCH) is a client-side Fabric mod that harvests and replants a mature crop with a single right-click. It is the successor to Right Click Harvest: the mod id stays `rcharvest` and the config stays at `config/rcharvest.json`, so existing setups keep working. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version), and prebuilt jars are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
+Overly Complicated Harvest (OCH) is a client-side Fabric mod that harvests and replants a mature crop with a single right-click. It is the successor to Right Click Harvest. The mod id is `och` and the config file is `config/och.json`; if you are upgrading from an earlier release, remove the old jar and rename your existing config file to `config/och.json` to keep your settings. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version), and prebuilt jars are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
 
 OCH runs entirely on your client and only sends ordinary vanilla actions (block breaking, held-slot changes, item use, and hand swings); nothing needs to be installed on the server. It does automate harvesting, replanting, and hotbar switching, so please follow the rules of any server you play on — some servers do not allow automation mods. If in doubt, use it in singleplayer or on servers that permit it.
 
@@ -86,7 +86,7 @@ Crops those server mods do not handle (pitcher crops, torchflowers, sweet berry 
 
 On 1.21.11 and 1.21.1, OCH works with [Configured](https://modrinth.com/mod/configured). Install Configured alongside OCH and open the settings from Mod Menu → Overly Complicated Harvest → Configured. Every option is also available by editing the config file directly.
 
-The config file lives at `config/rcharvest.json`:
+The config file lives at `config/och.json`:
 
 ```json
 {
@@ -124,16 +124,16 @@ Numeric values are clamped to their allowed ranges. Missing fields in an older c
 
 ## Supported versions
 
-Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/` (also attached to the GitHub pre-release). Jars are named `och-1.2.0-beta.1+<mc>.jar`.
+Each version is built from its own git branch and worktree, and every branch produces a remapped jar in `dist/` (also attached to the GitHub pre-release). Jars are named `och-1.2.0-beta.2+<mc>.jar`.
 
 | Minecraft | Java | Fabric API | Jar | Notes |
 |---|---|---|---|---|
-| 26.4.1 | 25 | 0.170.0+26.4.1 | `och-1.2.0-beta.1+26.4.1.jar` | Unobfuscated Loom plugin (`net.fabricmc.fabric-loom`), no remapping; end-to-end client gametests (including Farmer's Delight) |
-| 1.21.11 | 21 | 0.141.7+1.21.11 | `och-1.2.0-beta.1+1.21.11.jar` | Reference branch with end-to-end client gametests (including Farmer's Delight); optional Configured screen |
-| 1.21.1 | 21 | 0.116.19+1.21.1 | `och-1.2.0-beta.1+1.21.1.jar` | Prediction-sequence break acknowledgement; optional Configured screen; end-to-end client gametests (including Farmer's Delight and Croptopia) |
-| 1.20.1 | 17 | 0.92.13+1.20.1 | `och-1.2.0-beta.1+1.20.1.jar` | `BlockBehaviour.use` right-click detection, no pitcher/torchflower |
-| 1.16.5 | 8 | 0.42.0+1.16 | `och-1.2.0-beta.1+1.16.5.jar` | Single source set; break confirmation via `ClientboundBlockBreakAckPacket`; depends on Fabric API's legacy `fabric` mod id |
-| 1.16.1 | 8 | 0.18.0+build.387-1.16.1 | `och-1.2.0-beta.1+1.16.1.jar` | As 1.16.5, without `ClientPlayConnectionEvents` (older Fabric API); no SLF4J dependency (uses `java.util.logging`) |
+| 26.4.1 | 25 | 0.170.0+26.4.1 | `och-1.2.0-beta.2+26.4.1.jar` | Unobfuscated Loom plugin (`net.fabricmc.fabric-loom`), no remapping; end-to-end client gametests (including Farmer's Delight) |
+| 1.21.11 | 21 | 0.141.7+1.21.11 | `och-1.2.0-beta.2+1.21.11.jar` | Reference branch with end-to-end client gametests (including Farmer's Delight); optional Configured screen |
+| 1.21.1 | 21 | 0.116.19+1.21.1 | `och-1.2.0-beta.2+1.21.1.jar` | Prediction-sequence break acknowledgement; optional Configured screen; end-to-end client gametests (including Farmer's Delight and Croptopia) |
+| 1.20.1 | 17 | 0.92.13+1.20.1 | `och-1.2.0-beta.2+1.20.1.jar` | `BlockBehaviour.use` right-click detection, no pitcher/torchflower |
+| 1.16.5 | 8 | 0.42.0+1.16 | `och-1.2.0-beta.2+1.16.5.jar` | Single source set; break confirmation via `ClientboundBlockBreakAckPacket`; depends on Fabric API's legacy `fabric` mod id |
+| 1.16.1 | 8 | 0.18.0+build.387-1.16.1 | `och-1.2.0-beta.2+1.16.1.jar` | As 1.16.5, without `ClientPlayConnectionEvents` (older Fabric API); no SLF4J dependency (uses `java.util.logging`) |
 
 Notes for older versions:
 
@@ -150,7 +150,7 @@ Use the JDK listed for the branch (Java 25 for 26.4.1, 21 for 1.21.x, 17 for 1.2
 .\gradlew.bat build
 ```
 
-The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`och-1.2.0-beta.1+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod. If you are upgrading from Right Click Harvest, remove the old `rcharvest-*.jar` first: the new jar uses the same mod id, and keeping both would load the same mod twice.
+The built mod is placed in `build/libs/` and copied to `dist/`. Copy the non-`sources` jar (for example **`och-1.2.0-beta.2+1.21.11.jar`**) into your `mods` folder — do not use the `-sources.jar`, which contains source files and only the mixin configuration, so the game will crash with a "mixin was not found" error if it is loaded as a mod. If you are upgrading from an earlier release (including Right Click Harvest 1.1.0), remove the old jar first: OCH now uses mod id `och`, so keeping an older jar alongside the new one would load two copies of the mod.
 
 On 1.16.5 and 1.16.1 the mod depends on the legacy Fabric API mod id `fabric` (used by Fabric API 0.42.0+1.16 and 0.18.0+build.387-1.16.1), so it loads with the unmodified Fabric API jar and does not need a `fabric-api` compatibility shim.
 
