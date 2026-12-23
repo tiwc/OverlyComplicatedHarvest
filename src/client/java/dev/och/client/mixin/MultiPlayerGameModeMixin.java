@@ -1,6 +1,6 @@
-package dev.rcharvest.client.mixin;
+package dev.och.client.mixin;
 
-import dev.rcharvest.client.harvest.HarvestController;
+import dev.och.client.harvest.HarvestController;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MultiPlayerGameMode.class)
 public abstract class MultiPlayerGameModeMixin {
 	@Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)
-	private void rcharvest$useItemOn(
+	private void och$useItemOn(
 			LocalPlayer player,
 			InteractionHand hand,
 			BlockHitResult hitResult,

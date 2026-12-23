@@ -1,11 +1,11 @@
-package dev.rcharvest.gametest;
+package dev.och.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.rcharvest.client.RcHarvestClient;
-import dev.rcharvest.client.RcHarvestConfig;
-import dev.rcharvest.client.RcHarvestConfig.Mode;
-import dev.rcharvest.client.harvest.HarvestController;
-import dev.rcharvest.client.harvest.HarvestController.ActionRecord;
+import dev.och.client.OchClient;
+import dev.och.client.OchConfig;
+import dev.och.client.OchConfig.Mode;
+import dev.och.client.harvest.HarvestController;
+import dev.och.client.harvest.HarvestController.ActionRecord;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +51,7 @@ import net.minecraft.world.phys.Vec3;
  * The integrated server runs the unmodified vanilla logic, so every harvest exercises
  * the same packets and prediction acknowledgements as a multiplayer server.
  */
-public final class RcHarvestClientGameTest implements FabricClientGameTest {
+public final class OchClientGameTest implements FabricClientGameTest {
 	private static final BlockPos CROP = new BlockPos(5, -60, 5);
 	private static final BlockPos COCOA_POS = new BlockPos(5, -60, 6);
 	private static final BlockPos PITCHER_UPPER = new BlockPos(5, -59, 5);
@@ -209,8 +209,8 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 6 minecraft:cocoa[facing=north,age=2]");
 		server.runOnServer(s -> {
 			ServerPlayer player = serverPlayer(s);
-			RcHarvestGameTestMod.giveEnchantedTool(player, 4, Items.DIAMOND_PICKAXE, Enchantments.FORTUNE, 1);
-			RcHarvestGameTestMod.giveEnchantedTool(player, 5, Items.DIAMOND_HOE, Enchantments.FORTUNE, 3);
+			OchGameTestMod.giveEnchantedTool(player, 4, Items.DIAMOND_PICKAXE, Enchantments.FORTUNE, 1);
+			OchGameTestMod.giveEnchantedTool(player, 5, Items.DIAMOND_HOE, Enchantments.FORTUNE, 3);
 		});
 		context.waitTicks(3);
 
@@ -255,7 +255,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		// Disabling preferFortuneTool restores the previous behaviour: the selected stone
 		// breaks the cocoa and no tool takes durability damage.
-		context.runOnClient(client -> RcHarvestConfig.get().preferFortuneTool = false);
+		context.runOnClient(client -> OchConfig.get().preferFortuneTool = false);
 		server.runCommand("setblock 5 -60 6 minecraft:cocoa[facing=north,age=2]");
 		context.waitTicks(3);
 		selectSlot(context, sp, HOTBAR_STONE);
@@ -269,7 +269,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		check(serverItem(sp, 5).getDamageValue() == 2, "Tool must not be used when preferFortuneTool is disabled");
 		checkItem(serverItem(sp, HOTBAR_SEED), Items.COCOA_BEANS, 2, "Cocoa beans should still be consumed");
-		context.runOnClient(client -> RcHarvestConfig.get().preferFortuneTool = true);
+		context.runOnClient(client -> OchConfig.get().preferFortuneTool = true);
 		selectSlot(context, sp, HOTBAR_STONE);
 		assertNoPending(context);
 	}
@@ -283,44 +283,44 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		// A modded age-based bush whose own right-click harvest resets it to age 1 and
 		// drops produce must not be broken even when the player carries its seed item.
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:right_click_bush_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:right_click_bush_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:dirt");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:right_click_bush[age=3]");
+		server.runCommand("setblock 5 -60 5 och-gametest:right_click_bush[age=3]");
 		context.waitTicks(3);
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
-			return state.is(RcHarvestGameTestMod.rightClickBush)
-					&& state.getValue(RcHarvestGameTestMod.TestRightClickBushBlock.AGE) == 1;
+			return state.is(OchGameTestMod.rightClickBush)
+					&& state.getValue(OchGameTestMod.TestRightClickBushBlock.AGE) == 1;
 		}, 100);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.rightClickBush,
-				RcHarvestGameTestMod.TestRightClickBushBlock.AGE, 1,
+		assertBlockAge(sp, CROP, OchGameTestMod.rightClickBush,
+				OchGameTestMod.TestRightClickBushBlock.AGE, 1,
 				"Right-click bush should be harvested by its own right-click handler");
 		check(serverSelected(sp) == HOTBAR_STONE, "Selected slot should not change for a right-click harvest");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.rightClickBushSeeds, 5,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.rightClickBushSeeds, 5,
 				"Right-click bush seeds must not be consumed");
 		assertNoPending(context);
 
 		// A modded CropBlock subclass with a custom right-click harvest must be skipped too.
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:right_click_crop_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:right_click_crop_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:right_click_crop[age=7]");
+		server.runCommand("setblock 5 -60 5 och-gametest:right_click_crop[age=7]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
-			return state.is(RcHarvestGameTestMod.rightClickCrop) && state.getValue(CropBlock.AGE) == 0;
+			return state.is(OchGameTestMod.rightClickCrop) && state.getValue(CropBlock.AGE) == 0;
 		}, 100);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.rightClickCrop, CropBlock.AGE, 0,
+		assertBlockAge(sp, CROP, OchGameTestMod.rightClickCrop, CropBlock.AGE, 0,
 				"Right-click crop should be reset by its own right-click handler");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.rightClickCropSeeds, 5,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.rightClickCropSeeds, 5,
 				"Right-click crop seeds must not be consumed");
 		check(serverSelected(sp) == HOTBAR_STONE, "Selected slot should not change for a right-click crop");
 		assertNoPending(context);
@@ -352,10 +352,10 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		assertNoPending(context);
 
 		// The toggle key is unbound by default and can be bound in Controls.
-		check(context.computeOnClient(client -> RcHarvestClient.toggleKey().isUnbound()),
+		check(context.computeOnClient(client -> OchClient.toggleKey().isUnbound()),
 				"Toggle key should be unbound by default");
 		context.runOnClient(client -> {
-			RcHarvestClient.toggleKey().setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_G));
+			OchClient.toggleKey().setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_G));
 			net.minecraft.client.KeyMapping.resetMapping();
 		});
 		context.waitTick();
@@ -409,7 +409,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		checkItem(serverItem(sp, HOTBAR_SEED), Items.WHEAT_SEEDS, 4, "Survival harvest should consume one seed");
 		assertNoPending(context);
 		context.runOnClient(client -> {
-			RcHarvestClient.toggleKey().setKey(InputConstants.UNKNOWN);
+			OchClient.toggleKey().setKey(InputConstants.UNKNOWN);
 			net.minecraft.client.KeyMapping.resetMapping();
 		});
 	}
@@ -417,8 +417,8 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 	private static void testConfigOptions(ClientGameTestContext context) {
 		log("config options, validation and persistence");
 		context.runOnClient(client -> {
-			RcHarvestConfig.resetToDefaults();
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig.resetToDefaults();
+			OchConfig config = OchConfig.get();
 			check(config.enabled && config.sneakToBypass && config.replantFromDrops && config.preferFortuneTool
 					&& config.protectNearlyBrokenTools && config.useOffhandSeeds && config.deferToServerHarvestMods
 					&& config.showActionBarMessages, "Default boolean settings should all be true");
@@ -435,25 +435,25 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 			config.normalize();
 			check(config.actionIntervalTicks == 10 && config.timingJitterTicks == 0 && config.dropWaitTicks == 200,
 					"Out-of-range values should be clamped");
-			RcHarvestConfig.save();
+			OchConfig.save();
 
-			RcHarvestConfig.load();
-			RcHarvestConfig loaded = RcHarvestConfig.get();
+			OchConfig.load();
+			OchConfig loaded = OchConfig.get();
 			check(loaded.mode == Mode.DESYNC && loaded.actionIntervalTicks == 10
 					&& loaded.timingJitterTicks == 0 && loaded.dropWaitTicks == 200,
 					"Config values should survive a save/load roundtrip");
 
-			List<RcHarvestConfig.Setting<?>> settings = RcHarvestConfig.settings();
+			List<OchConfig.Setting<?>> settings = OchConfig.settings();
 			check(settings.size() == 12, "Expected 12 config settings, was " + settings.size());
-			RcHarvestConfig.Setting<?> interval = settingNamed(settings, "actionIntervalTicks");
+			OchConfig.Setting<?> interval = settingNamed(settings, "actionIntervalTicks");
 			check(interval != null && !interval.isValidObject(0) && !interval.isValidObject(11)
 					&& interval.isValidObject(10), "Integer setting should validate its range");
-			RcHarvestConfig.Setting<?> mode = settingNamed(settings, "mode");
+			OchConfig.Setting<?> mode = settingNamed(settings, "mode");
 			check(mode != null && mode.allowedValues().contains(Mode.SYNCED)
 					&& mode.allowedValues().contains(Mode.DESYNC), "Mode setting should expose both modes");
 
-			RcHarvestConfig.resetToDefaults();
-			check(RcHarvestConfig.get().mode == Mode.SYNCED && RcHarvestConfig.get().actionIntervalTicks == 1,
+			OchConfig.resetToDefaults();
+			check(OchConfig.get().mode == Mode.SYNCED && OchConfig.get().actionIntervalTicks == 1,
 					"resetToDefaults should restore every option");
 		});
 	}
@@ -461,15 +461,15 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 	private static void testConfigFileEdgeCases(ClientGameTestContext context) {
 		log("config file upgrade, fallback and malformed handling");
 		context.runOnClient(client -> {
-			RcHarvestConfig.resetToDefaults();
-			Path path = FabricLoader.getInstance().getConfigDir().resolve(RcHarvestConfig.FILE_NAME);
+			OchConfig.resetToDefaults();
+			Path path = FabricLoader.getInstance().getConfigDir().resolve(OchConfig.FILE_NAME);
 			try {
 				Files.createDirectories(path.getParent());
 				Files.writeString(path,
 						"{\"enabled\":false,\"mode\":\"desync\",\"actionIntervalTicks\":99,"
 								+ "\"timingJitterTicks\":-3,\"unknownKey\":true}");
-				RcHarvestConfig.load();
-				RcHarvestConfig partial = RcHarvestConfig.get();
+				OchConfig.load();
+				OchConfig partial = OchConfig.get();
 				check(!partial.enabled && partial.mode == Mode.DESYNC,
 						"Existing fields should load from a partial config");
 				check(partial.actionIntervalTicks == 10 && partial.timingJitterTicks == 0
@@ -480,26 +480,26 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 								&& partial.deferToServerHarvestMods && partial.showActionBarMessages,
 						"Missing boolean fields should default to true");
 
-				RcHarvestConfig.resetToDefaults();
+				OchConfig.resetToDefaults();
 				Files.writeString(path,
 						"{\"enabled\":\"yes\",\"mode\":\"bogus\",\"actionIntervalTicks\":\"fast\","
 								+ "\"timingJitterTicks\":null}");
-				RcHarvestConfig.load();
-				RcHarvestConfig fallback = RcHarvestConfig.get();
+				OchConfig.load();
+				OchConfig fallback = OchConfig.get();
 				check(fallback.enabled && fallback.mode == Mode.SYNCED && fallback.actionIntervalTicks == 1
 								&& fallback.timingJitterTicks == 1,
 						"Wrongly typed fields should fall back to defaults");
 
-				RcHarvestConfig.resetToDefaults();
+				OchConfig.resetToDefaults();
 				Files.writeString(path, "{not valid json");
-				RcHarvestConfig.load();
-				RcHarvestConfig malformed = RcHarvestConfig.get();
+				OchConfig.load();
+				OchConfig malformed = OchConfig.get();
 				check(malformed.enabled && malformed.mode == Mode.SYNCED && malformed.actionIntervalTicks == 1,
 						"Malformed JSON should not break the config");
 			} catch (IOException exception) {
 				throw new RuntimeException(exception);
 			}
-			RcHarvestConfig.resetToDefaults();
+			OchConfig.resetToDefaults();
 		});
 	}
 
@@ -507,7 +507,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("pending crop click swallow and player slot choice");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.actionIntervalTicks = 12;
 			config.timingJitterTicks = 0;
@@ -565,7 +565,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("rapid clicks queue with paced actions");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.actionIntervalTicks = 5;
 			config.timingJitterTicks = 0;
@@ -645,7 +645,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("seed and tool option toggles");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.actionIntervalTicks = 1;
 			config.timingJitterTicks = 0;
@@ -658,7 +658,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
 		server.runCommand("setblock 5 -60 5 minecraft:wheat[age=7]");
 
-		context.runOnClient(client -> RcHarvestConfig.get().useOffhandSeeds = false);
+		context.runOnClient(client -> OchConfig.get().useOffhandSeeds = false);
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
@@ -683,10 +683,10 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("setblock 5 -60 6 minecraft:cocoa[facing=north,age=2]");
 		server.runOnServer(s -> {
 			ServerPlayer player = serverPlayer(s);
-			RcHarvestGameTestMod.giveEnchantedTool(player, 5, Items.DIAMOND_HOE, Enchantments.FORTUNE, 3);
+			OchGameTestMod.giveEnchantedTool(player, 5, Items.DIAMOND_HOE, Enchantments.FORTUNE, 3);
 			ItemStack hoe = player.getInventory().getItem(5);
 			hoe.setDamageValue(hoe.getMaxDamage() - 1);
-			RcHarvestGameTestMod.giveEnchantedTool(player, 4, Items.DIAMOND_PICKAXE, Enchantments.FORTUNE, 1);
+			OchGameTestMod.giveEnchantedTool(player, 4, Items.DIAMOND_PICKAXE, Enchantments.FORTUNE, 1);
 		});
 		context.waitTicks(3);
 		selectSlot(context, sp, HOTBAR_STONE);
@@ -708,11 +708,11 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		server.runCommand("item replace entity @a hotbar.2 with minecraft:cocoa_beans 5");
 		server.runOnServer(s -> {
 			ServerPlayer player = serverPlayer(s);
-			RcHarvestGameTestMod.giveEnchantedTool(player, 5, Items.DIAMOND_HOE, Enchantments.FORTUNE, 3);
+			OchGameTestMod.giveEnchantedTool(player, 5, Items.DIAMOND_HOE, Enchantments.FORTUNE, 3);
 			ItemStack hoe = player.getInventory().getItem(5);
 			hoe.setDamageValue(hoe.getMaxDamage() - 1);
 		});
-		context.runOnClient(client -> RcHarvestConfig.get().protectNearlyBrokenTools = false);
+		context.runOnClient(client -> OchConfig.get().protectNearlyBrokenTools = false);
 		context.waitTicks(3);
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, COCOA_POS, 5.5, -60.0, 8.5);
@@ -734,7 +734,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("desync mode: immediate client state, paced server actions, no flicker");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.mode = Mode.DESYNC;
 			config.actionIntervalTicks = 8;
@@ -799,7 +799,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("desync mode: slow break and double-high pitcher crop");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.mode = Mode.DESYNC;
 			config.actionIntervalTicks = 5;
@@ -917,7 +917,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("desync rollback when the server rejects the break");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.mode = Mode.DESYNC;
 			config.actionIntervalTicks = 1;
@@ -958,7 +958,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("desync rollback when the server rejects the replant");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.mode = Mode.DESYNC;
 			config.actionIntervalTicks = 1;
@@ -996,7 +996,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("synced mode rejection handling");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.actionIntervalTicks = 1;
 			config.timingJitterTicks = 0;
@@ -1211,7 +1211,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		// Unknown age-based plants only harvest when the player carries their seed item.
 		server.runCommand("setblock 5 -61 5 minecraft:dirt");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_bush[age=3]");
+		server.runCommand("setblock 5 -60 5 och-gametest:test_bush[age=3]");
 		context.waitTicks(3);
 		context.runOnClient(client -> HarvestController.clearActionHistory());
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
@@ -1220,7 +1220,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		context.waitTicks(6);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.testBush, RcHarvestGameTestMod.TestBushBlock.AGE, 3,
+		assertBlockAge(sp, CROP, OchGameTestMod.testBush, OchGameTestMod.TestBushBlock.AGE, 3,
 				"Auto-detected bush without its seed should be left untouched");
 		List<ActionRecord> bushActions = context.computeOnClient(client -> HarvestController.actionHistory());
 		check(firstAction(bushActions, "break") == null && firstAction(bushActions, "use_seed") == null,
@@ -1297,7 +1297,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		log("drop replant fallback disabled");
 		prepare(context, sp);
 		context.runOnClient(client -> {
-			RcHarvestConfig config = RcHarvestConfig.get();
+			OchConfig config = OchConfig.get();
 			config.deferToServerHarvestMods = false;
 			config.replantFromDrops = false;
 		});
@@ -1330,9 +1330,9 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 		TestServerContext server = sp.getServer();
 		server.runCommand("item replace entity @a hotbar.0 with minecraft:stone 1");
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:test_bush_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:test_bush_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_bush[age=3]");
+		server.runCommand("setblock 5 -60 5 och-gametest:test_bush[age=3]");
 
 		selectSlot(context, sp, HOTBAR_STONE);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
@@ -1342,85 +1342,85 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
-			return state.is(RcHarvestGameTestMod.testBush)
-					&& state.getValue(RcHarvestGameTestMod.TestBushBlock.AGE) == 0;
+			return state.is(OchGameTestMod.testBush)
+					&& state.getValue(OchGameTestMod.TestBushBlock.AGE) == 0;
 		}, 100);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.testBush, RcHarvestGameTestMod.TestBushBlock.AGE, 0,
+		assertBlockAge(sp, CROP, OchGameTestMod.testBush, OchGameTestMod.TestBushBlock.AGE, 0,
 				"Modded bush should be replanted at age 0");
 		check(serverSelected(sp) == HOTBAR_STONE, "Selected slot should be restored after modded bush harvest");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.testBushSeeds, 4,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.testBushSeeds, 4,
 				"Modded bush seeds should be consumed once");
 		assertNoPending(context);
 
 		// A modded CropBlock subclass resolves its seed through its clone stack.
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:test_crop_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:test_crop_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_crop[age=7]");
+		server.runCommand("setblock 5 -60 5 och-gametest:test_crop[age=7]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
-			return state.is(RcHarvestGameTestMod.testCrop) && state.getValue(CropBlock.AGE) == 0;
+			return state.is(OchGameTestMod.testCrop) && state.getValue(CropBlock.AGE) == 0;
 		}, 100);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.testCrop, CropBlock.AGE, 0,
+		assertBlockAge(sp, CROP, OchGameTestMod.testCrop, CropBlock.AGE, 0,
 				"Modded CropBlock should be replanted at age 0");
 		check(serverSelected(sp) == HOTBAR_STONE, "Selected slot should be restored after modded CropBlock harvest");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.testCropSeeds, 4,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.testCropSeeds, 4,
 				"Modded CropBlock seeds should be consumed once");
 		assertNoPending(context);
 
 		// A tall age-based modded plant with lower and upper halves.
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:test_double_crop_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:test_double_crop_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_double_crop[half=lower,age=3]");
-		server.runCommand("setblock 5 -59 5 rcharvest-gametest:test_double_crop[half=upper,age=3]");
+		server.runCommand("setblock 5 -60 5 och-gametest:test_double_crop[half=lower,age=3]");
+		server.runCommand("setblock 5 -59 5 och-gametest:test_double_crop[half=upper,age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, PITCHER_UPPER, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState lower = client.level.getBlockState(CROP);
 			BlockState upper = client.level.getBlockState(PITCHER_UPPER);
-			return lower.is(RcHarvestGameTestMod.testDoubleCrop)
-					&& lower.getValue(RcHarvestGameTestMod.TestDoubleCropBlock.AGE) == 0
-					&& upper.is(RcHarvestGameTestMod.testDoubleCrop)
-					&& upper.getValue(RcHarvestGameTestMod.TestDoubleCropBlock.AGE) == 0;
+			return lower.is(OchGameTestMod.testDoubleCrop)
+					&& lower.getValue(OchGameTestMod.TestDoubleCropBlock.AGE) == 0
+					&& upper.is(OchGameTestMod.testDoubleCrop)
+					&& upper.getValue(OchGameTestMod.TestDoubleCropBlock.AGE) == 0;
 		}, 100);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.testDoubleCrop,
-				RcHarvestGameTestMod.TestDoubleCropBlock.AGE, 0,
+		assertBlockAge(sp, CROP, OchGameTestMod.testDoubleCrop,
+				OchGameTestMod.TestDoubleCropBlock.AGE, 0,
 				"Double crop lower half should be replanted at age 0");
-		assertBlockAge(sp, PITCHER_UPPER, RcHarvestGameTestMod.testDoubleCrop,
-				RcHarvestGameTestMod.TestDoubleCropBlock.AGE, 0,
+		assertBlockAge(sp, PITCHER_UPPER, OchGameTestMod.testDoubleCrop,
+				OchGameTestMod.TestDoubleCropBlock.AGE, 0,
 				"Double crop upper half should be replanted at age 0");
 		check(serverState(sp, CROP).getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.LOWER,
 				"Double crop lower half should keep the lower half property");
 		check(serverState(sp, PITCHER_UPPER).getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER,
 				"Double crop upper half should keep the upper half property");
 		check(serverSelected(sp) == HOTBAR_STONE, "Selected slot should be restored after double crop harvest");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.testDoubleCropSeeds, 4,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.testDoubleCropSeeds, 4,
 				"Double crop seeds should be consumed once");
 		assertNoPending(context);
 
 		// A plant whose seed cannot be placed back on dry farmland must be left alone.
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:unreplantable_bush_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:unreplantable_bush_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:unreplantable_bush[age=3]");
+		server.runCommand("setblock 5 -60 5 och-gametest:unreplantable_bush[age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitTicks(8);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.unreplantableBush,
-				RcHarvestGameTestMod.TestUnreplantableBushBlock.AGE, 3,
+		assertBlockAge(sp, CROP, OchGameTestMod.unreplantableBush,
+				OchGameTestMod.TestUnreplantableBushBlock.AGE, 3,
 				"Unreplantable plant should be left untouched");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.unreplantableBushSeeds, 5,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.unreplantableBushSeeds, 5,
 				"Unreplantable plant should not consume seeds");
 		assertNoPending(context);
 		// The click fell through to vanilla, which placed the held stone beside the bush.
@@ -1627,23 +1627,23 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		assertNoPending(context);
 
 		// Crops the server mod does not handle still fall back to this mod.
-		server.runCommand("item replace entity @a hotbar.2 with rcharvest-gametest:test_bush_seeds 5");
+		server.runCommand("item replace entity @a hotbar.2 with och-gametest:test_bush_seeds 5");
 		server.runCommand("setblock 5 -61 5 minecraft:farmland[moisture=7]");
-		server.runCommand("setblock 5 -60 5 rcharvest-gametest:test_bush[age=3]");
+		server.runCommand("setblock 5 -60 5 och-gametest:test_bush[age=3]");
 		context.waitTicks(3);
 		aimAt(context, sp, CROP, 5.5, -60.0, 8.5);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
 		context.waitFor(client -> {
 			BlockState state = client.level.getBlockState(CROP);
-			return state.is(RcHarvestGameTestMod.testBush)
-					&& state.getValue(RcHarvestGameTestMod.TestBushBlock.AGE) == 0;
+			return state.is(OchGameTestMod.testBush)
+					&& state.getValue(OchGameTestMod.TestBushBlock.AGE) == 0;
 		}, 100);
 		settle(context, sp);
 
-		assertBlockAge(sp, CROP, RcHarvestGameTestMod.testBush, RcHarvestGameTestMod.TestBushBlock.AGE, 0,
+		assertBlockAge(sp, CROP, OchGameTestMod.testBush, OchGameTestMod.TestBushBlock.AGE, 0,
 				"Client should still harvest crops the server mod cannot handle");
 		check(serverHarvestCount(sp) == 2, "Unsupported crop must not be counted as a server harvest");
-		checkItem(serverItem(sp, HOTBAR_SEED), RcHarvestGameTestMod.testBushSeeds, 4,
+		checkItem(serverItem(sp, HOTBAR_SEED), OchGameTestMod.testBushSeeds, 4,
 				"Client fallback should still consume the bush seeds once");
 		assertNoPending(context);
 
@@ -1665,15 +1665,15 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void setServerHarvest(TestSingleplayerContext sp, boolean enabled, int harvests) {
-		sp.getServer().runOnServer(server -> RcHarvestGameTestMod.configureServerHarvest(enabled, harvests));
+		sp.getServer().runOnServer(server -> OchGameTestMod.configureServerHarvest(enabled, harvests));
 	}
 
 	private static void setRejectHarvests(TestSingleplayerContext sp, boolean reject) {
-		sp.getServer().runOnServer(server -> RcHarvestGameTestMod.configureRejectHarvests(reject));
+		sp.getServer().runOnServer(server -> OchGameTestMod.configureRejectHarvests(reject));
 	}
 
 	private static void setRejectSeedUse(TestSingleplayerContext sp, boolean reject) {
-		sp.getServer().runOnServer(server -> RcHarvestGameTestMod.configureRejectSeedUse(reject));
+		sp.getServer().runOnServer(server -> OchGameTestMod.configureRejectSeedUse(reject));
 	}
 
 	private static ActionRecord firstAction(List<ActionRecord> actions, String name) {
@@ -1686,11 +1686,11 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		return null;
 	}
 
-	private static RcHarvestConfig.Setting<?> settingNamed(
-			List<RcHarvestConfig.Setting<?>> settings,
+	private static OchConfig.Setting<?> settingNamed(
+			List<OchConfig.Setting<?>> settings,
 			String key
 	) {
-		for (RcHarvestConfig.Setting<?> setting : settings) {
+		for (OchConfig.Setting<?> setting : settings) {
 			if (setting.key().equals(key)) {
 				return setting;
 			}
@@ -1729,7 +1729,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 
 
 	private static int serverHarvestCount(TestSingleplayerContext sp) {
-		return sp.getServer().computeOnServer(server -> RcHarvestGameTestMod.serverHarvests);
+		return sp.getServer().computeOnServer(server -> OchGameTestMod.serverHarvests);
 	}
 
 	private static void prepare(ClientGameTestContext context, TestSingleplayerContext sp) {
@@ -1737,8 +1737,8 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 		setRejectHarvests(sp, false);
 		setRejectSeedUse(sp, false);
 		context.runOnClient(client -> {
-			RcHarvestConfig.resetToDefaults();
-			RcHarvestClient.toggleKey().setKey(InputConstants.UNKNOWN);
+			OchConfig.resetToDefaults();
+			OchClient.toggleKey().setKey(InputConstants.UNKNOWN);
 			net.minecraft.client.KeyMapping.resetMapping();
 			HarvestController.clear();
 		});
@@ -1839,7 +1839,7 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 	}
 
 	private static boolean configEnabled(ClientGameTestContext context) {
-		return context.computeOnClient(client -> RcHarvestConfig.get().enabled);
+		return context.computeOnClient(client -> OchConfig.get().enabled);
 	}
 
 	private static void assertNoPending(ClientGameTestContext context) {
@@ -1903,6 +1903,6 @@ public final class RcHarvestClientGameTest implements FabricClientGameTest {
 	}
 
 	private static void log(String message) {
-		System.out.println("[rcharvest-gametest] " + message);
+		System.out.println("[och-gametest] " + message);
 	}
 }

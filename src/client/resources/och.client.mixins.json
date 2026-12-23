@@ -1,6 +1,6 @@
 {
 	"required": true,
-	"package": "dev.rcharvest.client.mixin",
+	"package": "dev.och.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"BlockStatePredictionHandlerMixin",

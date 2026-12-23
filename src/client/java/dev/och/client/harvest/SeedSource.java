@@ -1,4 +1,4 @@
-package dev.rcharvest.client.harvest;
+package dev.och.client.harvest;
 
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;

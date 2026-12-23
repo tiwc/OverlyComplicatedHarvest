@@ -1,4 +1,4 @@
-package dev.rcharvest.gametest;
+package dev.och.gametest;
 
 import java.util.function.Function;
 import net.fabricmc.api.ModInitializer;
@@ -49,8 +49,8 @@ import org.jspecify.annotations.Nullable;
  * as a server-side right-click-harvest mod so the client gametests can exercise modded
  * crops and server compatibility end to end.
  */
-public final class RcHarvestGameTestMod implements ModInitializer {
-	private static final String NAMESPACE = "rcharvest-gametest";
+public final class OchGameTestMod implements ModInitializer {
+	private static final String NAMESPACE = "och-gametest";
 
 	public static Block testBush;
 	public static Item testBushSeeds;
@@ -98,7 +98,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 				produceKey,
 				new Item(new Item.Properties().setId(produceKey)));
 
-		UseBlockCallback.EVENT.register(RcHarvestGameTestMod::handleServerUse);
+		UseBlockCallback.EVENT.register(OchGameTestMod::handleServerUse);
 		PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> !rejectHarvests);
 	}
 
@@ -209,7 +209,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 		@Override
 		protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
-			return new ItemStack(RcHarvestGameTestMod.testBushSeeds);
+			return new ItemStack(OchGameTestMod.testBushSeeds);
 		}
 	}
 
@@ -225,7 +225,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 		@Override
 		protected ItemLike getBaseSeedId() {
-			return RcHarvestGameTestMod.testCropSeeds;
+			return OchGameTestMod.testCropSeeds;
 		}
 	}
 
@@ -251,7 +251,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 		@Override
 		protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
-			return new ItemStack(RcHarvestGameTestMod.testDoubleCropSeeds);
+			return new ItemStack(OchGameTestMod.testDoubleCropSeeds);
 		}
 	}
 
@@ -282,7 +282,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 		@Override
 		protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
-			return new ItemStack(RcHarvestGameTestMod.unreplantableBushSeeds);
+			return new ItemStack(OchGameTestMod.unreplantableBushSeeds);
 		}
 
 		@Override
@@ -319,7 +319,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 		@Override
 		protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
-			return new ItemStack(RcHarvestGameTestMod.rightClickBushSeeds);
+			return new ItemStack(OchGameTestMod.rightClickBushSeeds);
 		}
 
 		@Override
@@ -335,7 +335,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 			}
 
 			if (level instanceof ServerLevel serverLevel) {
-				Block.popResource(serverLevel, pos, new ItemStack(RcHarvestGameTestMod.testProduce));
+				Block.popResource(serverLevel, pos, new ItemStack(OchGameTestMod.testProduce));
 				serverLevel.setBlock(pos, state.setValue(AGE, 1), 2);
 			}
 
@@ -356,7 +356,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 
 		@Override
 		protected ItemLike getBaseSeedId() {
-			return RcHarvestGameTestMod.rightClickCropSeeds;
+			return OchGameTestMod.rightClickCropSeeds;
 		}
 
 		@Override
@@ -374,7 +374,7 @@ public final class RcHarvestGameTestMod implements ModInitializer {
 			}
 
 			if (level instanceof ServerLevel serverLevel) {
-				Block.popResource(serverLevel, pos, new ItemStack(RcHarvestGameTestMod.testProduce));
+				Block.popResource(serverLevel, pos, new ItemStack(OchGameTestMod.testProduce));
 				serverLevel.setBlock(pos, state.setValue(AGE, 0), 2);
 			}
 
