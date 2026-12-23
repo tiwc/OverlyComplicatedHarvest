@@ -1,15 +1,15 @@
 {
 	"schemaVersion": 1,
-	"id": "rcharvest-gametest",
+	"id": "och-gametest",
 	"version": "1.0.0",
 	"name": "Overly Complicated Harvest Client Gametests",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-			"dev.rcharvest.gametest.RcHarvestGameTestMod"
+			"dev.och.gametest.OchGameTestMod"
 		],
 		"fabric-client-gametest": [
-			"dev.rcharvest.gametest.RcHarvestClientGameTest"
+			"dev.och.gametest.OchClientGameTest"
 		]
 	},
 	"depends": {
@@ -17,6 +17,6 @@
 		"minecraft": "~1.21.11",
 		"java": ">=21",
 		"fabric-api": "*",
-		"rcharvest": "*"
+		"och": "*"
 	}
 }
