@@ -2,7 +2,7 @@
 
 **Status: Beta (`1.2.0-beta.2`)** — [Download the latest beta release](https://github.com/tiwc/rcharvest/releases)
 
-Overly Complicated Harvest (OCH) is a client-side Fabric mod that harvests and replants a mature crop with a single right-click. It is the successor to Right Click Harvest. The mod id is `och` and the config file is `config/och.json`; if you are upgrading from an earlier release, remove the old jar and rename your existing config file to `config/och.json` to keep your settings. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version), and prebuilt jars are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
+Overly Complicated Harvest (OCH) is a client-side Fabric mod that harvests and replants a mature crop with a single right-click. The mod id is `och` and the config file is `config/och.json`; if you are upgrading from an earlier release, remove the old jar and rename your existing config file to `config/och.json` to keep your settings. The same source is ported to Minecraft **26.4.1, 1.21.11, 1.21.1, 1.20.1, 1.16.5, and 1.16.1** (one git branch `mc/<version>` per game version), and prebuilt jars are attached to [Releases](https://github.com/tiwc/rcharvest/releases).
 
 OCH runs entirely on your client and only sends ordinary vanilla actions (block breaking, held-slot changes, item use, and hand swings); nothing needs to be installed on the server. It does automate harvesting, replanting, and hotbar switching, so please follow the rules of any server you play on — some servers do not allow automation mods. If in doubt, use it in singleplayer or on servers that permit it.
 
