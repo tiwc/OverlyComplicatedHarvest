@@ -1,10 +1,10 @@
-# Overly Complicated Harvest (OCH) 1.2.0-beta.1 — Release Notes
+# Overly Complicated Harvest (OCH) 1.2.0-beta.2 — Release Notes
 
-This is the first beta of **Overly Complicated Harvest (OCH)**, the successor to Right Click Harvest. The mod id stays `rcharvest` and the config file stays at `config/rcharvest.json`, so existing configs keep working.
+This beta renames the mod to **Overly Complicated Harvest (OCH)**, the successor to Right Click Harvest, and changes the mod id to `och` (package `dev.och`, config `config/och.json`).
 
 ## Highlights
 
-- **New name, same mod:** Overly Complicated Harvest (OCH). Jars are now named `och-1.2.0-beta.1+<mc>.jar`.
+- **New name and mod id:** Overly Complicated Harvest (OCH), with mod id `och` and package `dev.och`. Jars are named `och-1.2.0-beta.2+<mc>.jar`.
 - **Tick-paced harvest queue:** rapid clicks on several crops queue up and run in order instead of colliding. Every packet-producing step is separated by at least one tick (plus optional random jitter), and slot changes happen on their own tick. Clicking a crop that already has a pending harvest is ignored so it cannot place blocks or start a second harvest.
 - **New `desync` mode:** alongside the default `synced` mode, `desync` shows the harvest immediately on your client while the same paced vanilla actions are sent to the server. Intermediate server updates are masked to avoid flicker; if the server rejects the break or replant, the client rolls back and shows a short action bar notice.
 - **More config options:** timing control, nearly-broken tool protection, offhand seed preference, action bar messages, and the new mode setting (see the table below).
@@ -21,7 +21,7 @@ This is the first beta of **Overly Complicated Harvest (OCH)**, the successor to
 
 ## Configuration
 
-Defaults in `config/rcharvest.json`:
+Defaults in `config/och.json`:
 
 ```json
 {
@@ -61,18 +61,18 @@ Missing fields in an older config fall back to their defaults, and numeric value
 
 | Minecraft | Jar | Configured screen |
 |---|---|---|
-| 26.4.1 | `och-1.2.0-beta.1+26.4.1.jar` | — |
-| 1.21.11 | `och-1.2.0-beta.1+1.21.11.jar` | Optional |
-| 1.21.1 | `och-1.2.0-beta.1+1.21.1.jar` | Optional |
-| 1.20.1 | `och-1.2.0-beta.1+1.20.1.jar` | — |
-| 1.16.5 | `och-1.2.0-beta.1+1.16.5.jar` | — |
-| 1.16.1 | `och-1.2.0-beta.1+1.16.1.jar` | — |
+| 26.4.1 | `och-1.2.0-beta.2+26.4.1.jar` | — |
+| 1.21.11 | `och-1.2.0-beta.2+1.21.11.jar` | Optional |
+| 1.21.1 | `och-1.2.0-beta.2+1.21.1.jar` | Optional |
+| 1.20.1 | `och-1.2.0-beta.2+1.20.1.jar` | — |
+| 1.16.5 | `och-1.2.0-beta.2+1.16.5.jar` | — |
+| 1.16.1 | `och-1.2.0-beta.2+1.16.1.jar` | — |
 
-## Upgrading from Right Click Harvest 1.1.0
+## Upgrading from an earlier release
 
-1. Remove the old `rcharvest-*.jar` from your `mods` folder. OCH keeps the mod id `rcharvest`, so do not keep both jars installed.
-2. Add the matching `och-1.2.0-beta.1+<mc>.jar` for your Minecraft version (not the `-sources.jar`).
-3. Your existing `config/rcharvest.json` is reused; any settings added in this release take their defaults.
+1. Remove the old jar from your `mods` folder. OCH now uses mod id `och`, so do not keep an older jar installed alongside the new one.
+2. Add the matching `och-1.2.0-beta.2+<mc>.jar` for your Minecraft version (not the `-sources.jar`).
+3. Rename your existing config file to `config/och.json` to keep your settings; any settings added in this release take their defaults. Fresh installs create it with the defaults above.
 
 ## Notes
 

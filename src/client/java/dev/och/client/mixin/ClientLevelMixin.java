@@ -1,6 +1,6 @@
-package dev.rcharvest.client.mixin;
+package dev.och.client.mixin;
 
-import dev.rcharvest.client.harvest.HarvestController;
+import dev.och.client.harvest.HarvestController;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,7 +17,7 @@ public abstract class ClientLevelMixin {
 	 * desync job keep its optimistic view while still knowing the server's real state.
 	 */
 	@Inject(method = "setKnownState", at = @At("HEAD"), cancellable = true)
-	private void rcharvest$setKnownState(BlockPos pos, BlockState state, CallbackInfo ci) {
+	private void och$setKnownState(BlockPos pos, BlockState state, CallbackInfo ci) {
 		if (HarvestController.onServerBlockUpdate((ClientLevel) (Object) this, pos, state)) {
 			ci.cancel();
 		}

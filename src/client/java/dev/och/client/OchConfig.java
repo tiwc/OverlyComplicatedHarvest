@@ -1,4 +1,4 @@
-package dev.rcharvest.client;
+package dev.och.client;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -31,14 +31,14 @@ import java.util.logging.Logger;
  * <p>Uses {@code java.util.logging} instead of SLF4J because vanilla 1.16 does not put
  * an SLF4J implementation on the classpath.</p>
  */
-public final class RcHarvestConfig {
-	public static final String MOD_ID = "rcharvest";
-	public static final String FILE_NAME = "rcharvest.json";
-	private static final Logger LOGGER = Logger.getLogger("rcharvest/config");
+public final class OchConfig {
+	public static final String MOD_ID = "och";
+	public static final String FILE_NAME = "och.json";
+	private static final Logger LOGGER = Logger.getLogger("och/config");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve(FILE_NAME);
 
-	private static RcHarvestConfig instance = new RcHarvestConfig();
+	private static OchConfig instance = new OchConfig();
 	private static List<Setting<?>> settings;
 
 	public enum Mode {
@@ -89,10 +89,10 @@ public final class RcHarvestConfig {
 	public int timingJitterTicks = 1;
 	public int dropWaitTicks = 60;
 
-	private RcHarvestConfig() {
+	private OchConfig() {
 	}
 
-	public static RcHarvestConfig get() {
+	public static OchConfig get() {
 		return instance;
 	}
 
@@ -109,7 +109,7 @@ public final class RcHarvestConfig {
 				JsonObject json = parsed.getAsJsonObject();
 				// Start from fresh defaults so fields added in later versions keep their
 				// intended default when loading an older config file.
-				RcHarvestConfig loaded = new RcHarvestConfig();
+				OchConfig loaded = new OchConfig();
 				loaded.enabled = readBoolean(json, "enabled", loaded.enabled);
 				loaded.sneakToBypass = readBoolean(json, "sneakToBypass", loaded.sneakToBypass);
 				loaded.replantFromDrops = readBoolean(json, "replantFromDrops", loaded.replantFromDrops);
@@ -197,7 +197,7 @@ public final class RcHarvestConfig {
 	}
 
 	public static void resetToDefaults() {
-		RcHarvestConfig defaults = new RcHarvestConfig();
+		OchConfig defaults = new OchConfig();
 		instance.enabled = defaults.enabled;
 		instance.sneakToBypass = defaults.sneakToBypass;
 		instance.replantFromDrops = defaults.replantFromDrops;
@@ -435,11 +435,11 @@ public final class RcHarvestConfig {
 		}
 
 		public String translationKey() {
-			return "rcharvest.config." + key;
+			return "och.config." + key;
 		}
 
 		public String tooltipKey() {
-			return "rcharvest.config." + key + ".tooltip";
+			return "och.config." + key + ".tooltip";
 		}
 	}
 }

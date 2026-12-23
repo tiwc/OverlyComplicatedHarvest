@@ -1,4 +1,4 @@
-package dev.rcharvest.client.harvest;
+package dev.och.client.harvest;
 
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;

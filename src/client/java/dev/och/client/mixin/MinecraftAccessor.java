@@ -1,4 +1,4 @@
-package dev.rcharvest.client.mixin;
+package dev.och.client.mixin;
 
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -7,8 +7,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(Minecraft.class)
 public interface MinecraftAccessor {
 	@Accessor("rightClickDelay")
-	int rcharvest$getRightClickDelay();
+	int och$getRightClickDelay();
 
 	@Accessor("rightClickDelay")
-	void rcharvest$setRightClickDelay(int delay);
+	void och$setRightClickDelay(int delay);
 }
